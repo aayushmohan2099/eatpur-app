@@ -13,6 +13,7 @@ import {
 
 import CartButton from "../components/ui/CartButton";
 import { useCart } from "../context/CartContext";
+import PageMeta from "../components/PageMeta";
 
 export default function ProductDetailsPage() {
   const { id } = useParams();
@@ -42,8 +43,26 @@ export default function ProductDetailsPage() {
 
   // Renders content in document.body when in modal mode, so the navbar and
   // floating popups (like Farmer Connect) can never appear above the modal.
-  const wrapInPortal = (node) =>
-    isModal ? createPortal(node, document.body) : node;
+  const wrapInPortal = (node) => {
+    const content = (
+      <>
+        <PageMeta
+          title={
+            product
+              ? `${product.name} | EatPur Naturals`
+              : "Millet Product Details | EatPur Naturals"
+          }
+          description={
+            product?.description ||
+            "Explore product details, ingredients and nutrition for EatPur Naturals' wholesome millet foods."
+          }
+        />
+        {node}
+      </>
+    );
+
+    return isModal ? createPortal(content, document.body) : content;
+  };
 
   // Close modal or return to Products page.
   const handleClose = useCallback(() => {
@@ -267,11 +286,60 @@ export default function ProductDetailsPage() {
       ? [product.cover_image]
       : [];
 
+  const productUrl = `https://eatpur.in/products/${product.id}`;
+  const productPrice = Number(product.discounted_price);
+  const productSchema = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: product.name,
+    description: product.description || undefined,
+    sku: product.pid || String(product.id),
+    image: images
+      .filter((image) => typeof image === "string" && image.trim())
+      .map((image) =>
+        image.startsWith("http://eatpur.in/")
+          ? image.replace(/^http:/, "https:")
+          : image.startsWith("/")
+            ? `https://eatpur.in${image}`
+            : image,
+      ),
+    brand: {
+      "@type": "Brand",
+      name: "EatPur Naturals",
+    },
+    ...(Number.isFinite(productPrice) && productPrice > 0
+      ? {
+          offers: {
+            "@type": "Offer",
+            url: productUrl,
+            priceCurrency: "INR",
+            price: productPrice.toFixed(2),
+            availability:
+              String(product.status_name || "")
+                .toUpperCase()
+                .includes("OUT_OF_STOCK") || Number(product.quantity) <= 0
+                ? "https://schema.org/OutOfStock"
+                : "https://schema.org/InStock",
+            itemCondition: "https://schema.org/NewCondition",
+          },
+        }
+      : {}),
+    url: productUrl,
+  };
+
   const tabs = ["nutrition", "ingredients", "instructions to cook", "reviews"];
 
   // Product details content.
   const detailsContent = (
     <>
+      <PageMeta
+        title={`${product.name} | EatPur Naturals`}
+        description={
+          product.description ||
+          "Explore product details, ingredients and nutrition for EatPur Naturals' wholesome millet foods."
+        }
+        schema={productSchema}
+      />
       {/* Header - only shown in full-page mode */}
       {!isModal && (
         <div className="sticky top-0 z-30 flex items-center justify-between px-4 sm:px-6 py-3 bg-white/95 backdrop-blur border-b border-eatpur-gray-light">

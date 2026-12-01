@@ -18,6 +18,7 @@ import CustomerWorkspace from "./Customers";
 import CouponsWorkspace from "./CreateCoupon";
 import HBList from "./DashComps/HBList";
 import Announcements from "./Announcements";
+import PageMeta from "../../../components/PageMeta";
 
 export default function AdminDashboard() {
   const navigate = useNavigate();
@@ -193,6 +194,11 @@ export default function AdminDashboard() {
 
   return (
     <div className="min-h-screen bg-slate-50 font-sans pb-12 pt-0">
+      <PageMeta
+        title={`${activeTab} | EatPur Admin`}
+        description={`Manage ${activeTab.toLowerCase()} and store operations in the EatPur Naturals admin dashboard.`}
+        noIndex
+      />
       <AdminHeader
         navLinks={navLinkNames}
         activeTab={activeTab}

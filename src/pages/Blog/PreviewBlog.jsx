@@ -2,6 +2,7 @@ import { useLocation, useParams, useNavigate } from "react-router-dom";
 import { useEffect, useState } from "react";
 import { getBlogById, reactToBlog, commentOnBlog } from "../../api/blogs";
 import { motion, AnimatePresence } from "framer-motion";
+import PageMeta from "../../components/PageMeta";
 
 export default function PreviewBlog() {
   const { state } = useLocation();
@@ -44,6 +45,7 @@ export default function PreviewBlog() {
   }, [blog]);
 
   const title = id ? blog?.title : state?.title;
+  const metaDescription = id ? blog?.meta_description : state?.metaDescription;
   const coverImage = id ? blog?.cover_image : state?.coverImage;
   const content = id ? null : state?.content;
   const blocks = id ? blog?.blocks : null;
@@ -87,6 +89,14 @@ export default function PreviewBlog() {
 
   return (
     <div className="w-full min-h-screen top-5 pt-24 pb-32 px-6 relative z-10 bg-eatpur-white-warm">
+      <PageMeta
+        title={title ? `${title} | EatPur Journal` : "EatPur Journal"}
+        description={
+          metaDescription ||
+          "Read stories and insights from the EatPur Journal on millet foods, nutrition and healthy living."
+        }
+        noIndex={!id}
+      />
       <div className="max-w-4xl mx-auto vintage-card p-8 md:p-12 rounded-2xl bg-white border border-black/5 shadow-sm">
         {!id && (
           <button

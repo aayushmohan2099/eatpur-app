@@ -5,6 +5,7 @@ import { FaStar, FaHeart, FaArrowRight, FaLocationDot } from "react-icons/fa6";
 import { apiFetch } from "../../api/client";
 import Logo3D from "../../assets/Logo3D.png";
 import FloatingImagesBackground from "../../pages/FloatingBG/floatingBG";
+import PageMeta from "../../components/PageMeta";
 
 export default function FeedbackForm() {
   const [rating, setRating] = useState(0);
@@ -118,6 +119,11 @@ export default function FeedbackForm() {
 
   return (
     <div className="min-h-screen relative flex items-center justify-center py-12 px-4 sm:px-6 overflow-hidden bg-[--color-eatpur-white-warm]">
+      <PageMeta
+        title="Share Your EatPur Experience | Customer Feedback"
+        description="Share your experience with EatPur Naturals products and service. Your feedback helps us improve."
+        noIndex
+      />
       {/* 1. Immersive Animated Background */}
       <FloatingImagesBackground />
 

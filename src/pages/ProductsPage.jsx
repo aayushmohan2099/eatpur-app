@@ -16,6 +16,7 @@ import {
   getProductComments,
 } from "../api/inventory";
 import ProductSortBar from "./ProductComponents/ProductSortBar";
+import PageMeta from "../components/PageMeta";
 
 // ===========================================================================
 // DEBOUNCE HOOK (Optimization)
@@ -308,6 +309,10 @@ export default function ProductsPage() {
 
   return (
     <div className="w-full min-h-screen pb-32 relative z-0 font-sans text-eatpur-dark bg-eatpur-white-warm overflow-x-hidden">
+      <PageMeta
+        title="Shop Millet Noodles, Pasta & Flour | EatPur Naturals"
+        description="Shop EatPur's pure millet noodles, pasta, flour and healthy pantry staples. Explore nutritious, preservative-free foods delivered across India."
+      />
       {/* Hero Banner */}
       <section className="pt-20 pb-16 px-4 md:px-8 relative flex flex-col items-center justify-center text-center">
         <div className="absolute inset-0 bg-gradient-to-b from-eatpur-green-light/20 to-transparent pointer-events-none -z-10" />
