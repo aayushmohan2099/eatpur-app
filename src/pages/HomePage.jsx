@@ -28,6 +28,7 @@ import FssaiLogo from "../assets/Img/fssailogo.webp";
 import StartupIndiaLogo from "../assets/Img/startupindlogo.webp";
 import NutrihubLogo from "../assets/Img/nutrihublogo.webp";
 import MSMELogo from "../assets/Img/MSME_Logo_India.webp";
+import IsoLogoo from "../assets/Img/IsoLogoo.webp";
 import {
   ThreeDScrollTriggerContainer,
   ThreeDScrollTriggerRow,
@@ -36,11 +37,13 @@ import LeafButton from "../components/ui/LeafButton";
 import DraggableGrid from "../components/ui/DraggableGrid";
 import FssaiLicense from "../certificates/Fassi.pdf";
 import MSMECertificate from "../certificates/EATPUR _ Udyam Registration Certificate.pdf";
+import IsoCertificate from "../certificates/ISO Certificate-EATPUR NATURALS LLP (1).pdf";
 import StartupMOU from "../certificates/Startup certificate.pdf";
 import NutriDoc from "../certificates/EATPUR NATURALS LLP MoU with Nutrihub,ICAR-IIMR soft copy_signed.pdf";
 import { createProductComment, getProductComments } from "../api/inventory";
 import CartButton from "../components/ui/CartButton";
 import AnnouncementTicker from "../components/AnnouncementTicker";
+import PageMeta from "../components/PageMeta";
 
 export default function HomePage() {
   const { dispatch } = useCart();
@@ -447,6 +450,10 @@ export default function HomePage() {
 
   return (
     <div className="w-full relative min-h-screen bg-[#FAFAFA]">
+      <PageMeta
+        title="EatPur Naturals | Pure Millet Noodles, Pasta &amp; Flour Online in India"
+        description="Discover pure millet noodles, pasta, flour and wholesome foods from EatPur Naturals. Shop nutritious, preservative-free products online in India."
+      />
       {/* Hero Section */}
       <section className="relative left-1/2 isolate h-[56.25vw] min-h-[220px] w-screen -translate-x-1/2 min-w-0 overflow-hidden bg-white md:h-[70vh] md:min-h-[520px]">
         <div className="absolute inset-x-0 top-0 z-20">
@@ -534,9 +541,36 @@ export default function HomePage() {
                   alt="FSSAI"
                   className="h-24 w-auto object-contain drop-shadow-sm mix-blend-multiply"
                 />
-
                 <h3 className="mt-5 text-lg font-display font-semibold text-eatpur-dark text-center">
                   FSSAI Certified
+                </h3>
+              </a>
+            </div>
+            {/* ISO */}
+            <div className="flex flex-col items-center min-w-[220px] mx-14 md:mx-20">
+              <a
+                href={IsoCertificate}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="
+                  flex flex-col items-center
+                  min-w-[220px]
+                  mx-14 md:mx-20
+                  cursor-pointer
+                  hover:-translate-y-2
+                  transition-transform
+                  duration-300
+                "
+              >
+                <img
+                  src={IsoLogoo}
+                  alt="ISO"
+                  className="h-24 w-auto object-contain drop-shadow-sm mix-blend-multiply"
+                />
+
+
+                <h3 className="mt-5 text-lg font-display font-semibold text-eatpur-dark text-center">
+                  ISO Certified
                 </h3>
               </a>
             </div>

@@ -2,6 +2,7 @@
 import React, { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { FaXmark } from "react-icons/fa6";
+import PageMeta from "../../components/PageMeta";
 
 const newsArticles = [
   {
@@ -83,6 +84,10 @@ export default function NewsPage() {
 
   return (
     <div className="w-full min-h-screen relative z-10 overflow-hidden bg-[#FFFDF8]">
+      <PageMeta
+        title="EatPur News | Updates from EatPur Naturals"
+        description="Read the latest news and updates from EatPur Naturals, including company announcements, food stories and sustainability initiatives."
+      />
       {/* Hero Section */}
       <section className="pt-24 pb-16 px-6 relative flex flex-col items-center justify-center text-center">
         <div className="absolute inset-0 bg-gradient-to-b from-[#A8C686]/20 to-transparent pointer-events-none -z-10" />

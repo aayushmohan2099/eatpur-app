@@ -14,6 +14,7 @@ import {
   ThreeDScrollTriggerContainer,
   ThreeDScrollTriggerRow,
 } from "../components/ui/ThreeDScrollTrigger";
+import PageMeta from "../components/PageMeta";
 const TEAM = [
   {
     name: "Lovelesh Kumar Srivastava",
@@ -131,6 +132,10 @@ export default function AboutPage() {
 
   return (
     <div className="w-full relative z-10 overflow-hidden bg-[#FFFDF8]">
+      <PageMeta
+        title="About EatPur Naturals | Our Millet Food Mission"
+        description="Meet EatPur Naturals and learn about our mission to make wholesome millet foods accessible while supporting farmers and mindful food choices."
+      />
       {/* Hero Section */}
       <section className="pt-24 pb-16 px-6 relative flex flex-col items-center justify-center text-center">
         <div className="absolute inset-0 bg-gradient-to-b from-[#A8C686]/20 to-transparent pointer-events-none -z-10" />

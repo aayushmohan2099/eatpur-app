@@ -10,6 +10,7 @@ import { GoogleLogin } from "@react-oauth/google";
 // Shailendra Merger: Importing useCart from CartContext to manage cart state after authentication
 import { useCart } from "../context/CartContext";
 import { notifyAuthChange } from "../utils/useUserRole";
+import PageMeta from "../components/PageMeta";
 
 export default function AuthPage() {
   const [captcha, setCaptcha] = useState(null);
@@ -238,6 +239,19 @@ export default function AuthPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-eatpur-white-warm text-eatpur-dark px-4 pt-24 pb-12 relative z-10 transition-colors">
+      <PageMeta
+        title={
+          isLogin
+            ? "Log In to EatPur Naturals"
+            : "Create Your EatPur Naturals Account"
+        }
+        description={
+          isLogin
+            ? "Log in to your EatPur Naturals account to manage orders, addresses and your shopping experience."
+            : "Create an EatPur Naturals account to shop wholesome millet foods and manage your orders."
+        }
+        noIndex
+      />
       <div className="w-full max-w-5xl vintage-card bg-white rounded-2xl overflow-hidden shadow-sm border border-black/5 grid md:grid-cols-2">
         {/* LEFT PANEL */}
         <div className="hidden md:flex flex-col justify-center p-12 bg-eatpur-green-dark relative overflow-hidden">
