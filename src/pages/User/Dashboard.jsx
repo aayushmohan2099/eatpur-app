@@ -9,6 +9,7 @@ import InvoiceList from "./Components/InvoiceList";
 import AddressList from "./Components/AddressList";
 import ChangePassword from "./Components/ChangePassword"; // Import the ChangePassword component
 import ReturnPolicy from "./Components/ReturnPolicy";
+import PageMeta from "../../components/PageMeta";
 // ===========================================================================
 // ICONS FOR FORMS
 // ===========================================================================
@@ -291,6 +292,11 @@ export default function Dashboard() {
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[--color-eatpur-white-warm] text-[--color-eatpur-text]">
+        <PageMeta
+          title="Your Account | EatPur Naturals"
+          description="Manage your EatPur Naturals account, orders, addresses and preferences."
+          noIndex
+        />
         <div className="flex flex-col items-center gap-4">
           <div className="w-10 h-10 border-4 border-[--color-eatpur-green-light] border-t-[--color-eatpur-green-dark] rounded-full animate-spin"></div>
           <p className="font-display font-medium text-lg animate-pulse text-[--color-eatpur-dark]">
@@ -306,6 +312,11 @@ export default function Dashboard() {
       className="flex h-screen bg-cover bg-center bg-no-repeat font-[family-name:var(--font-sans)] overflow-hidden bg-[--color-eatpur-white-warm]"
       style={{ backgroundImage: `url(${MilletBg})` }}
     >
+      <PageMeta
+        title="Your Account | EatPur Naturals"
+        description="Manage your EatPur Naturals account, orders, addresses and preferences."
+        noIndex
+      />
       {/* 1. Sidebar */}
       <Sidebar
         isOpen={isSidebarOpen}

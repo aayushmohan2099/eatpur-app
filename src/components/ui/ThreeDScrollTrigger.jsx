@@ -185,6 +185,8 @@ function ThreeDScrollTriggerRowImpl({
               "inline-flex shrink-0",
               i === 0 ? "threed-scroll-trigger-block" : "",
             )}
+            aria-hidden={i !== 0}
+            inert={i !== 0}
           >
             {BlockContent}
           </div>

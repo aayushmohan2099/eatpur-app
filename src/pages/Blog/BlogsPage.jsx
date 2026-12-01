@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { getBlogs, reactToBlog } from "../../api/blogs";
 import { motion, AnimatePresence } from "framer-motion";
+import PageMeta from "../../components/PageMeta";
 
 export default function BlogsPage() {
   const [blogs, setBlogs] = useState([]);
@@ -71,6 +72,10 @@ export default function BlogsPage() {
 
   return (
     <div className="w-full min-h-screen px-6 relative z-10 bg-[#FAFAFA]">
+      <PageMeta
+        title="EatPur Journal | Millet, Nutrition & Healthy Living"
+        description="Read the EatPur Journal for stories, ideas and practical insights on millet foods, nutrition, sustainable farming and healthy living."
+      />
       {/* Hero Section */}
       <section className="pt-16 pb-12 px-6 relative flex flex-col items-center justify-center text-center">
         <div className="absolute inset-0 bg-gradient-to-b from-[#A8C686]/20 to-transparent pointer-events-none -z-10" />

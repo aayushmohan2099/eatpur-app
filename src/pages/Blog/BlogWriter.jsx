@@ -7,6 +7,7 @@ import { Color } from "@tiptap/extension-color";
 import { useNavigate, useLocation } from "react-router-dom";
 import { createBlog } from "../../api/blogs";
 import TextAlign from "@tiptap/extension-text-align";
+import PageMeta from "../../components/PageMeta";
 
 export default function BlogWriter() {
   const navigate = useNavigate();
@@ -185,6 +186,11 @@ export default function BlogWriter() {
 
   return (
     <div className="w-full min-h-screen top-5 pt-24 pb-32 px-6 relative z-10 bg-eatpur-white-warm">
+      <PageMeta
+        title={title ? `${title} | EatPur Journal Draft` : "Write for the EatPur Journal"}
+        description={metaDescription || "Create and preview a story for the EatPur Journal."}
+        noIndex
+      />
       <div className="max-w-4xl mx-auto vintage-card p-8 md:p-12 rounded-2xl bg-white border border-black/5 shadow-sm">
         {/* Title Input */}
         <input

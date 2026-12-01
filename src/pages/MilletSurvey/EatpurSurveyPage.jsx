@@ -18,6 +18,7 @@ import FloatingImagesBackground from "../../pages/FloatingBG/floatingBG";
 import useSurveyForm from "./hooks/useSurveyForm";
 
 import { SURVEY_META, SURVEY_SECTIONS } from "./constants/surveyQuestions";
+import PageMeta from "../../components/PageMeta";
 
 export default function EatpurSurveyPage() {
   const {
@@ -78,6 +79,11 @@ export default function EatpurSurveyPage() {
   if (submitted) {
     return (
       <div className="min-h-screen bg-eatpur-white-warm px-6 py-12">
+        <PageMeta
+          title="Thank You | EatPur Millet Food Survey"
+          description="Thank you for sharing your preferences in the EatPur millet food survey."
+          noIndex
+        />
         <div className="mx-auto max-w-4xl">
           <motion.div
             initial={{
@@ -178,6 +184,11 @@ export default function EatpurSurveyPage() {
         overflow-hidden
       "
     >
+      <PageMeta
+        title="EatPur Millet Food Survey"
+        description="Take the EatPur survey and tell us about your food habits, millet preferences and product ideas."
+        noIndex
+      />
       {/* Decorative Background */}
 
       <FloatingImagesBackground />

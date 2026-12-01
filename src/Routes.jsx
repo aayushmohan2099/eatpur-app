@@ -31,17 +31,37 @@ import FeedbackForm from "./pages/MilletFeedback/FeedbackForm";
 
 import StaffDashboard from "./pages/Admin/Staff/Dashboard";
 import InventoryManagerDashboard from "./pages/Admin/InventoryManager/Dashboard";
+import PageMeta from "./components/PageMeta";
 
 const RecipesPage = () => (
-  <div className="pt-32 text-center text-eatpur-yellow">Recipes Page</div>
+  <>
+    <PageMeta
+      title="Millet Recipes | EatPur Naturals"
+      description="Explore wholesome recipe ideas featuring millet and discover new ways to enjoy nutritious food with EatPur Naturals."
+    />
+    <div className="pt-32 text-center text-eatpur-yellow">Recipes Page</div>
+  </>
 );
 const RecipeDetailPage = () => (
-  <div className="pt-32 text-center text-eatpur-yellow">Recipe Detail Page</div>
+  <>
+    <PageMeta
+      title="Millet Recipe | EatPur Naturals"
+      description="Discover ingredients and inspiration for a wholesome millet recipe from EatPur Naturals."
+    />
+    <div className="pt-32 text-center text-eatpur-yellow">Recipe Detail Page</div>
+  </>
 );
 const PublishRecipePage = () => (
-  <div className="pt-32 text-center text-eatpur-yellow">
-    Publish Recipe Page
-  </div>
+  <>
+    <PageMeta
+      title="Share a Recipe | EatPur Naturals"
+      description="Share your favorite wholesome recipe with the EatPur Naturals community."
+      noIndex
+    />
+    <div className="pt-32 text-center text-eatpur-yellow">
+      Publish Recipe Page
+    </div>
+  </>
 );
 
 //  Google form

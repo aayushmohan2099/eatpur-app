@@ -10,6 +10,7 @@ import {
   FaPaperPlane,
   FaCheck,
 } from "react-icons/fa6";
+import PageMeta from "../components/PageMeta";
 
 export default function ContactPage() {
   const [isSuccess, setIsSuccess] = useState(false);
@@ -21,6 +22,10 @@ export default function ContactPage() {
 
   return (
     <div className="w-full relative z-10 overflow-hidden">
+      <PageMeta
+        title="Contact EatPur Naturals | We're Here to Help"
+        description="Get in touch with EatPur Naturals for product questions, orders, partnerships or feedback. Our team would be happy to hear from you."
+      />
       {/* Hero */}
       <section className="pt-32 pb-24 px-6 relative flex flex-col items-center justify-center text-center">
         <div className="absolute inset-0 bg-gradient-to-b from-eatpur-green-light/10 to-transparent pointer-events-none -z-10" />
