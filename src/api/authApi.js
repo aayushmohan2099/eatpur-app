@@ -78,3 +78,28 @@ export const setpassword = (data) => {
     body: JSON.stringify(data),
   });
 }
+
+// ==========================================
+// 1. OTP APIs (Signup & Forgot Password)
+// ==========================================
+export const requestOtp = (data) => {
+  return apiFetch("/otp/request/", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+};
+
+export const verifyOtp = (data) => {
+  return apiFetch("/otp/verify/", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+};
+
+export const resetForgotPassword = (data) => {
+ 
+  return apiFetch("/auth/forgot-password/", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+};
