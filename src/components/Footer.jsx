@@ -76,14 +76,7 @@ export default function Footer() {
                 Products
               </Link>
             </li>
-            <li>
-              <Link
-                to="/recipes"
-                className="text-eatpur-text hover:text-eatpur-green-dark transition-colors text-sm"
-              >
-                Recipes
-              </Link>
-            </li>
+            
             <li>
               <Link
                 to="/blogs"
@@ -92,6 +85,16 @@ export default function Footer() {
                 Blog
               </Link>
             </li>
+            <li>
+              <Link
+                to="/recipes"
+                className="text-eatpur-text hover:text-eatpur-green-dark transition-colors text-sm"
+              >
+                Recipes
+              </Link>
+            </li>
+            
+            
             <li>
               <Link
                 to="/about"
