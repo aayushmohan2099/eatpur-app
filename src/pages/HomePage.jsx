@@ -21,6 +21,7 @@ import {
   FaChevronRight,
 } from "react-icons/fa6";
 import { useCart } from "../context/CartContext";
+import { trackAddToCart } from "../utils/metaPixel";
 import Chatbot from "../components/Chatbot";
 import FloatingImagesBackground from "./FloatingBG/floatingBG";
 import DistortedGallery from "../components/DistortedGallery";
@@ -161,6 +162,7 @@ export default function HomePage() {
   // Shailendra Merger: Producty to cart addons
 
   const handleAddToCart = (product, image) => {
+    trackAddToCart(product);
     dispatch({
       type: "ADD_ITEM",
       payload: {
