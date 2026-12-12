@@ -22,6 +22,7 @@ import {
   getShippingEstimate,
 } from "../api/logistics";
 import PageMeta from "../components/PageMeta";
+import { trackPurchase } from "../utils/metaPixel";
 
 const CHECKOUT_ALTERNATE_PHONE = "+91-8948679990";
 
@@ -647,6 +648,7 @@ export default function CheckoutPage() {
               razorpay_order_id: response.razorpay_order_id,
               razorpay_signature: response.razorpay_signature,
             });
+            trackPurchase(state.items, finalTotal);
             setIsSuccess(true);
             dispatch({ type: "CLEAR_CART" });
           } catch (verifyError) {
