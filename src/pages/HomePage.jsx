@@ -21,25 +21,26 @@ import {
   FaChevronRight,
 } from "react-icons/fa6";
 import { useCart } from "../context/CartContext";
+import { trackAddToCart } from "../utils/metaPixel";
 import Chatbot from "../components/Chatbot";
 import FloatingImagesBackground from "./FloatingBG/floatingBG";
 import DistortedGallery from "../components/DistortedGallery";
-import FssaiLogo from "../assets/Img/fssailogo.webp";
-import StartupIndiaLogo from "../assets/Img/startupindlogo.webp";
-import NutrihubLogo from "../assets/Img/nutrihublogo.webp";
-import MSMELogo from "../assets/Img/MSME_Logo_India.webp";
-import IsoLogoo from "../assets/Img/IsoLogoo.webp";
+// import FssaiLogo from "../assets/Img/fssailogo.webp";
+// import StartupIndiaLogo from "../assets/Img/startupindlogo.webp";
+// import NutrihubLogo from "../assets/Img/nutrihublogo.webp";
+// import MSMELogo from "../assets/Img/MSME_Logo_India.webp";
+// import IsoLogoo from "../assets/Img/IsoLogoo.webp";
 import {
   ThreeDScrollTriggerContainer,
   ThreeDScrollTriggerRow,
 } from "../components/ui/ThreeDScrollTrigger";
 import LeafButton from "../components/ui/LeafButton";
 import DraggableGrid from "../components/ui/DraggableGrid";
-import FssaiLicense from "../certificates/Fassi.pdf";
-import MSMECertificate from "../certificates/EATPUR _ Udyam Registration Certificate.pdf";
-import IsoCertificate from "../certificates/ISO Certificate-EATPUR NATURALS LLP (1).pdf";
-import StartupMOU from "../certificates/Startup certificate.pdf";
-import NutriDoc from "../certificates/EATPUR NATURALS LLP MoU with Nutrihub,ICAR-IIMR soft copy_signed.pdf";
+// import FssaiLicense from "../certificates/Fassi.pdf";
+// import MSMECertificate from "../certificates/EATPUR _ Udyam Registration Certificate.pdf";
+// import IsoCertificate from "../certificates/ISO Certificate-EATPUR NATURALS LLP (2).pdf";
+// import StartupMOU from "../certificates/Startup certificate.pdf";
+// import NutriDoc from "../certificates/EATPUR NATURALS LLP MoU with Nutrihub,ICAR-IIMR soft copy_signed (1).pdf";
 import { createProductComment, getProductComments } from "../api/inventory";
 import CartButton from "../components/ui/CartButton";
 import AnnouncementTicker from "../components/AnnouncementTicker";
@@ -161,6 +162,7 @@ export default function HomePage() {
   // Shailendra Merger: Producty to cart addons
 
   const handleAddToCart = (product, image) => {
+    trackAddToCart(product);
     dispatch({
       type: "ADD_ITEM",
       payload: {
@@ -451,7 +453,7 @@ export default function HomePage() {
   return (
     <div className="w-full relative min-h-screen bg-[#FAFAFA]">
       <PageMeta
-        title="EatPur Naturals | Pure Millet Noodles, Pasta &amp; Flour Online in India"
+        title="No Maida High Fiber Healthy Lifestyle &amp; Nutrition Foods | EatPur Naturals"
         description="Discover pure millet noodles, pasta, flour and wholesome foods from EatPur Naturals. Shop nutritious, preservative-free products online in India."
       />
       {/* Hero Section */}
@@ -506,8 +508,8 @@ export default function HomePage() {
         )}
       </section>
 
-      {/* Trusted & Certified */}
-      <section className="bg-white py-16 overflow-hidden relative">
+      
+      {/* <section className="bg-white py-16 overflow-hidden relative">
         <div className="max-w-7xl mx-auto px-6 mb-12 text-center">
           <h2 className="text-3xl md:text-5xl font-display font-semibold text-eatpur-dark mb-4 tracking-tight">
             Trusted & Certified
@@ -518,9 +520,9 @@ export default function HomePage() {
         </div>
 
         <ThreeDScrollTriggerContainer className="w-full pt-8 pb-8 overflow-hidden">
-          {/* Base velocity controls speed. Direction 1 scrolls Right */}
+          
           <ThreeDScrollTriggerRow baseVelocity={2} direction={1}>
-            {/* FSSAI */}
+            
             <div className="flex flex-col items-center min-w-[220px] mx-14 md:mx-20">
               <a
                 href={FssaiLicense}
@@ -546,7 +548,7 @@ export default function HomePage() {
                 </h3>
               </a>
             </div>
-            {/* ISO */}
+            
             <div className="flex flex-col items-center min-w-[220px] mx-14 md:mx-20">
               <a
                 href={IsoCertificate}
@@ -575,7 +577,7 @@ export default function HomePage() {
               </a>
             </div>
 
-            {/* Startup India */}
+           
             <div className="flex flex-col items-center min-w-[220px] mx-14 md:mx-20">
               <a
                 href={StartupMOU}
@@ -605,7 +607,7 @@ export default function HomePage() {
               </a>
             </div>
 
-            {/* Nutrihub */}
+            
             <div className="flex flex-col items-center min-w-[220px] mx-14 md:mx-20">
               <a
                 href={NutriDoc}
@@ -635,7 +637,7 @@ export default function HomePage() {
               </a>
             </div>
 
-            {/* MSME */}
+           
             <div className="flex flex-col items-center min-w-[220px] mx-14 md:mx-20">
               <a
                 href={MSMECertificate}
@@ -668,7 +670,7 @@ export default function HomePage() {
             </div>
           </ThreeDScrollTriggerRow>
         </ThreeDScrollTriggerContainer>
-      </section>
+      </section> */}
 
       {/* Shop by Need Section */}
       {/* <section className="py-12 px-6 relative bg-white">

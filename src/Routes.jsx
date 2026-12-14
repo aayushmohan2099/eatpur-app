@@ -1,5 +1,5 @@
-import React from "react";
-import { Routes, Route } from "react-router-dom";
+import React, { useEffect, useState } from "react";
+import { Navigate, Routes, Route, useLocation } from "react-router-dom";
 import MainLayout from "./layout/MainLayout";
 import HomePage from "./pages/HomePage";
 import BlogsPage from "./pages/Blog/BlogsPage";
@@ -32,6 +32,66 @@ import FeedbackForm from "./pages/MilletFeedback/FeedbackForm";
 import StaffDashboard from "./pages/Admin/Staff/Dashboard";
 import InventoryManagerDashboard from "./pages/Admin/InventoryManager/Dashboard";
 import PageMeta from "./components/PageMeta";
+import { getMe } from "./api/authApi";
+
+function AdminRoute({ children }) {
+  const location = useLocation();
+  const token = localStorage.getItem("access");
+  const [access, setAccess] = useState(() =>
+    token ? "checking" : "unauthenticated",
+  );
+
+  useEffect(() => {
+    let isCurrent = true;
+
+    if (!token) {
+      return () => {
+        isCurrent = false;
+      };
+    }
+
+    const verifyAdmin = async () => {
+      try {
+        const profile = await getMe();
+        const user =
+          profile?.user || profile?.data?.user || profile?.data || profile;
+        const roleName =
+          user?.role_name ?? user?.role?.role_name ?? user?.role;
+
+        if (isCurrent) {
+          setAccess(
+            typeof roleName === "string" &&
+              roleName.trim().toUpperCase() === "ADMIN"
+              ? "allowed"
+              : "forbidden",
+          );
+        }
+      } catch {
+        if (isCurrent) setAccess("forbidden");
+      }
+    };
+
+    verifyAdmin();
+
+    return () => {
+      isCurrent = false;
+    };
+  }, [token]);
+
+  if (access === "checking") {
+    return <div className="p-8 text-center">Verifying admin access...</div>;
+  }
+
+  if (access === "unauthenticated") {
+    return <Navigate to="/login" replace state={{ from: location }} />;
+  }
+
+  if (access !== "allowed") {
+    return <Navigate to="/" replace />;
+  }
+
+  return children;
+}
 
 const RecipesPage = () => (
   <>
@@ -106,10 +166,53 @@ export default function AppRoutes() {
           {/* Role-Specific Dashboard Routes */}
           <Route path="/user/dashboard" element={<Dashboard />} />
           {/* Admin Dashboard Routes */}
-          <Route path="/admin/dashboard" element={<AdminDashboard />} />
+          <Route
+            path="/admin/dashboard"
+            element={
+              <AdminRoute>
+                <AdminDashboard />
+              </AdminRoute>
+            }
+          />
+          <Route
+            path="/admin/dashboard/:tab"
+            element={
+              <AdminRoute>
+                <AdminDashboard />
+              </AdminRoute>
+            }
+          />
           <Route
             path="/admin/dashboard/:tab/:subTab"
-            element={<AdminDashboard />}
+            element={
+              <AdminRoute>
+                <AdminDashboard />
+              </AdminRoute>
+            }
+          />
+          <Route
+            path="/admin/dashboard/:tab/:subTab/*"
+            element={
+              <AdminRoute>
+                <AdminDashboard />
+              </AdminRoute>
+            }
+          />
+          <Route
+            path="/admin/dashbaord"
+            element={
+              <AdminRoute>
+                <Navigate to="/admin/dashboard" replace />
+              </AdminRoute>
+            }
+          />
+          <Route
+            path="/admin/dashbaord/*"
+            element={
+              <AdminRoute>
+                <Navigate to="/admin/dashboard" replace />
+              </AdminRoute>
+            }
           />
           <Route path="/staff/dashboard" element={<StaffDashboard />} />
           <Route

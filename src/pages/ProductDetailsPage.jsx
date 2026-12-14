@@ -14,6 +14,7 @@ import {
 import CartButton from "../components/ui/CartButton";
 import { useCart } from "../context/CartContext";
 import PageMeta from "../components/PageMeta";
+import { trackAddToCart } from "../utils/metaPixel";
 
 export default function ProductDetailsPage() {
   const { id } = useParams();
@@ -684,6 +685,7 @@ export default function ProductDetailsPage() {
           <div className="mt-7 pt-5 border-t border-eatpur-gray-light">
             <CartButton
               onClick={() => {
+                trackAddToCart(product);
                 dispatch({
                   type: "ADD_ITEM",
                   payload: product,
