@@ -401,6 +401,10 @@ export default function HomePage() {
 
   const handleReviewSubmit = async (event) => {
     event.preventDefault();
+    if (!localStorage.getItem("access")) {
+      navigate("/login", { state: { returnTo: "/" } });
+      return;
+    }
     if (reviewForm.rating === 0) {
       alert("Please select a star rating before submitting.");
       return;

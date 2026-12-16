@@ -207,6 +207,11 @@ export default function ProductDetailsPage() {
   const handleReviewSubmit = async (e) => {
     e.preventDefault();
 
+    if (!localStorage.getItem("access")) {
+      navigate("/login", { state: { returnTo: location.pathname } });
+      return;
+    }
+
     if (reviewForm.rating === 0) {
       alert("Please select a star rating before submitting.");
       return;
@@ -367,21 +372,23 @@ export default function ProductDetailsPage() {
       {/* Main Two Column Layout */}
       <div
         className={`grid grid-cols-1 md:grid-cols-2 gap-0 ${
-          isModal ? "h-full min-h-0" : ""
+          isModal
+            ? "h-full min-h-0 grid-rows-[minmax(160px,32vh)_minmax(0,1fr)] md:grid-rows-1"
+            : ""
         }`}
       >
         {/* LEFT: Product Image Gallery */}
         <div
           className={`bg-eatpur-green-dark p-2 ${
             isModal
-              ? "h-full min-h-[260px] md:min-h-0 flex flex-col"
+              ? "h-full min-h-0 flex flex-col"
               : "p-4 sm:p-6 md:p-8"
           }`}
         >
           <div
             className={`flex items-center justify-center rounded-2xl bg-white overflow-hidden ${
               isModal
-                ? "flex-1 min-h-[240px] md:min-h-0"
+                ? "flex-1 min-h-0"
                 : "h-[280px] sm:h-[380px] lg:h-[460px] border border-eatpur-gray-light"
             }`}
           >
@@ -425,9 +432,14 @@ export default function ProductDetailsPage() {
         {/* RIGHT: Product Information */}
         <div
           className={`p-5 sm:p-6 lg:p-8 flex flex-col bg-white ${
-            isModal ? "h-full min-h-0 overflow-y-auto" : ""
+            isModal ? "h-full min-h-0 overflow-hidden" : ""
           }`}
         >
+          <div
+            className={
+              isModal ? "min-h-0 flex-1 overflow-y-auto overscroll-contain" : ""
+            }
+          >
           {/* Tabs at the top */}
           <div className="flex flex-wrap items-center gap-2 mb-5 pr-8">
             {tabs.map((tab) => (
@@ -680,9 +692,14 @@ export default function ProductDetailsPage() {
               </div>
             )}
           </div>
+          </div>
 
           {/* Add To Cart */}
-          <div className="mt-7 pt-5 border-t border-eatpur-gray-light">
+          <div
+            className={`shrink-0 border-t border-eatpur-gray-light ${
+              isModal ? "mt-3 pt-3" : "mt-7 pt-5"
+            }`}
+          >
             <CartButton
               onClick={() => {
                 trackAddToCart(product);
@@ -713,7 +730,7 @@ export default function ProductDetailsPage() {
         onClick={handleClose}
       >
         <div
-          className="relative w-full max-w-6xl h-[92vh] max-h-[820px] overflow-hidden rounded-3xl border-[8px] border-eatpur-green-dark bg-white shadow-2xl"
+          className="relative w-full max-w-6xl h-[calc(100dvh-1rem)] sm:h-[92vh] max-h-[820px] overflow-hidden rounded-xl sm:rounded-3xl border-4 sm:border-[8px] border-eatpur-green-dark bg-white shadow-2xl"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Floating Close Button */}
