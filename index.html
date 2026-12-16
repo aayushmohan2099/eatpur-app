@@ -39,12 +39,35 @@
     />
     <meta name="twitter:image" content="https://eatpur.in/icons/LogoTitle.png" />
 
+    <!-- Preload Hero Image for fast LCP -->
+    <link
+      rel="preload"
+      as="image"
+      href="/home/Mobanner.webp"
+      fetchpriority="high"
+    />
+
+    <!-- Non-Blocking Google Fonts -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500&display=swap"
-      rel="stylesheet"
+      rel="preload"
+      as="style"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400&display=swap"
     />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400&display=swap"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Playfair+Display:ital,wght@0,500;0,600;0,700;1,400&display=swap"
+      />
+    </noscript>
+
     <title>EatPur Naturals | Pure Millet Noodles, Pasta &amp; Flour Online in India</title>
 
     <script type="application/ld+json">
@@ -74,34 +97,59 @@
       }
     </script>
 
-    <!-- Meta Pixel Code -->
+    <!-- Deferred Google Analytics & Meta Pixel (loads after page is ready) -->
     <script>
-      !function(f,b,e,v,n,t,s)
-      {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
-      n.callMethod.apply(n,arguments):n.queue.push(arguments)};
-      if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
-      n.queue=[];t=b.createElement(e);t.async=!0;
-      t.src=v;s=b.getElementsByTagName(e)[0];
-      s.parentNode.insertBefore(t,s)}(window, document,'script',
-      'https://connect.facebook.net/en_US/fbevents.js');
-      fbq('init', '2407376299667331');
-      fbq('track', 'PageView');
-    </script>
-    <!-- End Meta Pixel Code -->
+      function loadTrackingScripts() {
+        if (window.__eatpurTrackersLoaded) return;
+        window.__eatpurTrackersLoaded = true;
 
-    <!-- Google tag (gtag.js) -->
-    <script
-      async
-      src="https://www.googletagmanager.com/gtag/js?id=G-5S58E9RZF9"
-    ></script>
-    <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag() {
-        dataLayer.push(arguments);
+        // 1. Google Analytics (gtag.js)
+        var ga = document.createElement("script");
+        ga.async = true;
+        ga.src = "https://www.googletagmanager.com/gtag/js?id=G-5S58E9RZF9";
+        document.head.appendChild(ga);
+        window.dataLayer = window.dataLayer || [];
+        window.gtag = function () {
+          dataLayer.push(arguments);
+        };
+        window.gtag("js", new Date());
+        window.gtag("config", "G-5S58E9RZF9");
+
+        // 2. Meta Pixel (fbevents.js)
+        !(function (f, b, e, v, n, t, s) {
+          if (f.fbq) return;
+          n = f.fbq = function () {
+            n.callMethod
+              ? n.callMethod.apply(n, arguments)
+              : n.queue.push(arguments);
+          };
+          if (!f._fbq) f._fbq = n;
+          n.push = n;
+          n.loaded = !0;
+          n.version = "2.0";
+          n.queue = [];
+          t = b.createElement(e);
+          t.async = !0;
+          t.src = v;
+          s = b.getElementsByTagName(e)[0];
+          s.parentNode.insertBefore(t, s);
+        })(
+          window,
+          document,
+          "script",
+          "https://connect.facebook.net/en_US/fbevents.js"
+        );
+        window.fbq("init", "2407376299667331");
+        window.fbq("track", "PageView");
       }
-      gtag("js", new Date());
 
-      gtag("config", "G-5S58E9RZF9");
+      window.addEventListener("load", function () {
+        if ("requestIdleCallback" in window) {
+          requestIdleCallback(loadTrackingScripts, { timeout: 2500 });
+        } else {
+          setTimeout(loadTrackingScripts, 2000);
+        }
+      });
     </script>
   </head>
   <body>

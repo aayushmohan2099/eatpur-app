@@ -3,7 +3,7 @@ import React, { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { FaStar, FaHeart, FaArrowRight, FaLocationDot } from "react-icons/fa6";
 import { apiFetch } from "../../api/client";
-import Logo3D from "../../assets/Logo3D.png";
+import Logo3D from "../../assets/Logo3D.webp";
 import FloatingImagesBackground from "../../pages/FloatingBG/floatingBG";
 import PageMeta from "../../components/PageMeta";
 

@@ -159,3 +159,24 @@ export const getAdminAnnouncementList = () => {
 export const getAnnouncementList = () => {
   return apiFetch("/shop/announcements/", { method: "GET" });
 }
+// Send WhatsApp Campaign Message
+export const sendWhatsappMessage = (data) => {
+  return apiFetch("/messaging/whatsapp-send-message/", {
+    method: "POST",
+    body: JSON.stringify(data),
+  });
+};
+
+// Get All Sent WhatsApp Campaigns
+export const getWhatsappMessageList = () => {
+  return apiFetch("/messaging/whatsapp-send-message/", {
+    method: "GET",
+  });
+};
+
+// Resend Existing WhatsApp Campaign
+export const resendWhatsappMessage = (id) => {
+  return apiFetch(`/messaging/whatsapp-send-message/${id}/resend/`, {
+    method: "POST",
+  });
+};

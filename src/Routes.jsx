@@ -1,38 +1,35 @@
-import React, { useEffect, useState } from "react";
+import React, { Suspense, lazy, useEffect, useState } from "react";
 import { Navigate, Routes, Route, useLocation } from "react-router-dom";
 import MainLayout from "./layout/MainLayout";
 import HomePage from "./pages/HomePage";
-import BlogsPage from "./pages/Blog/BlogsPage";
-import BlogWriter from "./pages/Blog/BlogWriter";
-import PreviewBlog from "./pages/Blog/PreviewBlog";
-import AboutPage from "./pages/AboutPage";
-import ContactPage from "./pages/ContactPage";
-import ForFarmersPage from "./pages/ForFarmersPage";
-import FarmerPopLogo from "./pages/FarmerPopLogo";
-import ProductsPage from "./pages/ProductsPage";
-import ProductDetailsPage from "./pages/ProductDetailsPage";
-import CheckoutPage from "./pages/CheckoutPage";
-import EatpurSurveyPage from "./pages/MilletSurvey/EatpurSurveyPage";
-
-// News Page Import
-import NewsPage from "../src/pages/News/NewsPage";
-
-// Login now
-import LoginPage from "./pages/LoginPage";
-
-// Role-Based Dashboards
-import Dashboard from "./pages/User/Dashboard"; // Customer Dashboard
-
-// Admin Dashboard - Routes
-import AdminDashboard from "./pages/Admin/Admin/Dashboard";
-
-// NEW FEEDBACK FORM
-import FeedbackForm from "./pages/MilletFeedback/FeedbackForm";
-
-import StaffDashboard from "./pages/Admin/Staff/Dashboard";
-import InventoryManagerDashboard from "./pages/Admin/InventoryManager/Dashboard";
 import PageMeta from "./components/PageMeta";
 import { getMe } from "./api/authApi";
+
+// Lazy-loaded pages 
+const BlogsPage = lazy(() => import("./pages/Blog/BlogsPage"));
+const BlogWriter = lazy(() => import("./pages/Blog/BlogWriter"));
+const PreviewBlog = lazy(() => import("./pages/Blog/PreviewBlog"));
+const AboutPage = lazy(() => import("./pages/AboutPage"));
+const ContactPage = lazy(() => import("./pages/ContactPage"));
+const ForFarmersPage = lazy(() => import("./pages/ForFarmersPage"));
+const FarmerPopLogo = lazy(() => import("./pages/FarmerPopLogo"));
+const ProductsPage = lazy(() => import("./pages/ProductsPage"));
+const ProductDetailsPage = lazy(() => import("./pages/ProductDetailsPage"));
+const CheckoutPage = lazy(() => import("./pages/CheckoutPage"));
+const EatpurSurveyPage = lazy(
+  () => import("./pages/MilletSurvey/EatpurSurveyPage"),
+);
+const NewsPage = lazy(() => import("./pages/News/NewsPage"));
+const LoginPage = lazy(() => import("./pages/LoginPage"));
+const Dashboard = lazy(() => import("./pages/User/Dashboard"));
+const AdminDashboard = lazy(() => import("./pages/Admin/Admin/Dashboard"));
+const FeedbackForm = lazy(
+  () => import("./pages/MilletFeedback/FeedbackForm"),
+);
+const StaffDashboard = lazy(() => import("./pages/Admin/Staff/Dashboard"));
+const InventoryManagerDashboard = lazy(
+  () => import("./pages/Admin/InventoryManager/Dashboard"),
+);
 
 function AdminRoute({ children }) {
   const location = useLocation();
@@ -102,15 +99,19 @@ const RecipesPage = () => (
     <div className="pt-32 text-center text-eatpur-yellow">Recipes Page</div>
   </>
 );
+
 const RecipeDetailPage = () => (
   <>
     <PageMeta
       title="Millet Recipe | EatPur Naturals"
       description="Discover ingredients and inspiration for a wholesome millet recipe from EatPur Naturals."
     />
-    <div className="pt-32 text-center text-eatpur-yellow">Recipe Detail Page</div>
+    <div className="pt-32 text-center text-eatpur-yellow">
+      Recipe Detail Page
+    </div>
   </>
 );
+
 const PublishRecipePage = () => (
   <>
     <PageMeta
@@ -124,15 +125,15 @@ const PublishRecipePage = () => (
   </>
 );
 
-//  Google form
-const FeedbackRedirect = () => {
-  window.location.href = "https://forms.gle/zTjzmXDamQ9HTyru6";
-  return null;
-};
-
 export default function AppRoutes() {
   return (
-    <>
+    <Suspense
+      fallback={
+        <div className="min-h-screen flex items-center justify-center bg-[#F4F8F2]">
+          <div className="w-8 h-8 border-4 border-emerald-200 border-t-[#6B8E23] rounded-full animate-spin" />
+        </div>
+      }
+    >
       <Routes>
         <Route element={<MainLayout />}>
           {/* Core Pages */}
@@ -146,14 +147,14 @@ export default function AppRoutes() {
           <Route path="/about" element={<AboutPage />} />
           <Route path="/contact" element={<ContactPage />} />
           <Route
-  path="/for-farmers"
-  element={
-    <>
-      <ForFarmersPage />
-      <FarmerPopLogo formRoute="/for-farmers" />
-    </>
-  }
-/>
+            path="/for-farmers"
+            element={
+              <>
+                <ForFarmersPage />
+                <FarmerPopLogo formRoute="/for-farmers" />
+              </>
+            }
+          />
 
           {/* Existing Blogs functionally untouched */}
           <Route path="/blogs" element={<BlogsPage />} />
@@ -173,6 +174,7 @@ export default function AppRoutes() {
 
           {/* Role-Specific Dashboard Routes */}
           <Route path="/user/dashboard" element={<Dashboard />} />
+
           {/* Admin Dashboard Routes */}
           <Route
             path="/admin/dashboard"
@@ -228,11 +230,11 @@ export default function AppRoutes() {
             element={<InventoryManagerDashboard />}
           />
         </Route>
-        {/* Google form */}
+
+        {/* Feedback & Survey */}
         <Route path="/feedback" element={<FeedbackForm />} />
         <Route path="/survey" element={<EatpurSurveyPage />} />
       </Routes>
-     
-    </>
+    </Suspense>
   );
 }

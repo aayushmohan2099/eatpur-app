@@ -5,7 +5,7 @@ import {
 } from "../../../../api/customerApi";
 import Button3D from "../ui/Button3D";
 import { FaDownload } from "react-icons/fa6";
-import logoImg from "../../../../assets/Logo3D.png";
+import logoImg from "../../../../assets/Logo3D.webp";
 
 export default function DownloadInvoice({
   orderId,
