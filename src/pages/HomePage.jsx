@@ -512,7 +512,6 @@ export default function HomePage() {
         )}
       </section>
 
-      
       {/* <section className="bg-white py-16 overflow-hidden relative">
         <div className="max-w-7xl mx-auto px-6 mb-12 text-center">
           <h2 className="text-3xl md:text-5xl font-display font-semibold text-eatpur-dark mb-4 tracking-tight">
@@ -1015,7 +1014,7 @@ export default function HomePage() {
             </div>
           ) : (
             <div className="w-full text-center text-eatpur-text italic font-serif">
-              Check back soon for new arrivals!
+              Check back soon for new Millet products!
             </div>
           )}
         </div>
