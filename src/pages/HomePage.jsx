@@ -512,6 +512,7 @@ export default function HomePage() {
         )}
       </section>
 
+      
       {/* <section className="bg-white py-16 overflow-hidden relative">
         <div className="max-w-7xl mx-auto px-6 mb-12 text-center">
           <h2 className="text-3xl md:text-5xl font-display font-semibold text-eatpur-dark mb-4 tracking-tight">
@@ -1014,7 +1015,7 @@ export default function HomePage() {
             </div>
           ) : (
             <div className="w-full text-center text-eatpur-text italic font-serif">
-              Check back soon for new Millet products!
+              Check back soon for new arrivals!
             </div>
           )}
         </div>
@@ -1028,92 +1029,185 @@ export default function HomePage() {
       </section>
 
       {/* NEW SECTION: Verified User Reviews (Live API Data) */}
-      {/*<section className="py-5 bg-white relative overflow-hidden">
-        <div className="max-w-7xl mx-auto px-6">
-         
-          <div className="text-center mb-5">
-            <h2 className="text-3xl md:text-5xl font-display font-semibold text-eatpur-dark mb-4 tracking-tight">
-              What Our Family Says
-            </h2>
-            <p className="text-eatpur-text font-serif italic text-lg md:text-xl opacity-90">
-              Real feedback from the EatPur community.
-            </p>
-          </div>
-        </div>
+      
+<section className="py-10 bg-white relative overflow-hidden">
 
-        {isLoading ? (
-          <div className="text-center italic font-serif text-eatpur-text text-lg animate-pulse">
-            Loading reviews...
-          </div>
-        ) : userReviews.length > 0 ? (
-          <ThreeDScrollTriggerContainer className="w-full">
-           
-            <ThreeDScrollTriggerRow baseVelocity={2.5} direction={-1}>
-             
-              <div className="flex gap-6 md:gap-8 px-4 pr-6 md:pr-8 py-8 items-center">
-                {userReviews.map((review, i) => (
-                  <figure
-                    key={review.id || i}
-                    className="
-                      relative
-                      bg-white
-                      rounded-lg
-                      border-t-[5px]
-                      border-[#E37A2C]
-                      shadow-[0_6px_20px_rgba(0,0,0,0.08)]
-                      text-[#555]
-                      font-sans
-                      shrink-0
+  {/* Heading */}
+  <div className="max-w-7xl mx-auto px-6 text-center mb-7">
 
-                      w-[320px]
-                      md:w-[340px]
-                      h-[360px]
+    <div className="flex items-center justify-center gap-4 mb-3">
+      <span className="hidden sm:block w-16 md:w-24 h-[2px] bg-eatpur-green" />
 
-                      text-center
-                      inline-block
+      <h2 className="text-3xl md:text-5xl font-display font-semibold text-eatpur-dark tracking-tight">
+        What Our <span className="text-[#E98219]">Family</span> Says
+      </h2>
 
-                      transition-all
-                      duration-300
-                      ease-out
-                      hover:-translate-y-2
-                      hover:shadow-xl
-                      cursor-pointer
-                    "
+      <span className="hidden sm:block w-16 md:w-24 h-[2px] bg-eatpur-green" />
+    </div>
+
+    <p className="text-eatpur-text font-serif italic text-lg md:text-xl">
+      Real feedback from the EatPur community.
+    </p>
+
+    <div className="flex items-center justify-center mt-3">
+      <span className="w-16 h-[2px] bg-[#E98219]" />
+      <span className="w-2 h-2 rotate-45 bg-[#E98219]" />
+      <span className="w-16 h-[2px] bg-[#E98219]" />
+    </div>
+
+  </div>
+
+  {/* Reviews */}
+  {isLoading ? (
+
+    <div className="text-center py-10 italic text-eatpur-text animate-pulse">
+      Loading reviews...
+    </div>
+
+  ) : userReviews.length > 0 ? (
+
+    <ThreeDScrollTriggerContainer className="w-full">
+
+      <ThreeDScrollTriggerRow
+        baseVelocity={2.5}
+        direction={-1}
+      >
+
+        <div className="flex items-stretch justify-center gap-5 md:gap-7 px-6 py-8">
+
+          {userReviews.map((review, i) => {
+            const reviewText =
+              typeof review.response_description === "string"
+                ? review.response_description
+                    .trim()
+                    .replace(/^,+|,+$/g, "")
+                    .trim()
+                : "";
+            const hasReviewText =
+              reviewText !== "" &&
+              !/^(?:[-_,.]+|no written review provided\.?)$/i.test(reviewText);
+            const ratingStars = (
+              <div className="flex items-center justify-center gap-1">
+                {[1, 2, 3, 4, 5].map((star) => (
+                  <span
+                    key={star}
+                    className="text-[#F5AE16] text-[25px] leading-none"
                   >
-                    <figcaption className="px-6 pt-14 pb-8 whitespace-normal">
-                     
-                      <div className="absolute left-1/2 -top-[32px] -translate-x-1/2 bg-white rounded-full shadow-md text-[#E37A2C] w-[64px] h-[64px] flex items-center justify-center text-2xl">
-                        <FaQuoteLeft />
-                      </div>
-
-                     
-                      <blockquote className="mb-6 text-eatpur-dark text-[16px] md:text-[17px] leading-relaxed font-medium">
-                        <p className="opacity-90">
-                          “{review.response_description}”
-                        </p>
-                      </blockquote>
-
-                     
-                      <h3 className="text-eatpur-dark text-xl md:text-2xl font-display font-semibold leading-tight mb-1">
-                        {review.name}
-                      </h3>
-
-                      
-                      <h4 className="text-sm md:text-base font-medium tracking-wide text-eatpur-green-dark opacity-80">
-                        Verified Customer
-                      </h4>
-                    </figcaption>
-                  </figure>
+                    ★
+                  </span>
                 ))}
               </div>
-            </ThreeDScrollTriggerRow>
-          </ThreeDScrollTriggerContainer>
-        ) : (
-          <div className="text-center italic font-serif text-eatpur-text text-lg">
-            No reviews yet. Be the first to share your experience!
-          </div>
-        )}
-      </section>*/}
+            );
+
+            return (
+
+              <figure
+                key={review.id || i}
+                className={`
+                  relative shrink-0
+                  w-[270px] md:w-[290px]
+                  min-h-[310px] h-auto
+                  bg-white
+                  rounded-[22px]
+                  text-center
+                  flex flex-col
+                  transition-all duration-300 ease-out
+                  hover:-translate-y-2
+                  border border-[#E5EBD9] border-t-[5px] border-t-[#F58220]
+                  shadow-[0_7px_22px_rgba(0,0,0,0.09)]
+                `}
+              >
+
+                {/* Green Quote Icon */}
+                <div className="absolute -top-[24px] left-1/2 -translate-x-1/2 z-20">
+
+                  <div className="w-[50px] h-[50px] rounded-full bg-[#168B25] border-[4px] border-white shadow-md flex items-center justify-center text-white text-2xl">
+
+                    <FaQuoteLeft />
+
+                  </div>
+
+                </div>
+
+                {/* Card Content */}
+                <figcaption className="relative z-10 flex flex-col items-center px-5 pt-12 pb-9 flex-1">
+
+                  {/* Review Text */}
+                  {hasReviewText ? (
+                    <>
+                      <blockquote className="flex-1 w-full min-h-[75px] flex items-center justify-center mb-3">
+                        <p className="w-full whitespace-normal break-words [overflow-wrap:anywhere] text-eatpur-dark text-[15px] md:text-[16px] leading-relaxed font-medium italic">
+                          {reviewText}
+                        </p>
+                      </blockquote>
+                      <div className="mb-3">{ratingStars}</div>
+                    </>
+                  ) : (
+                    <div className="flex-1 w-full min-h-[75px] flex items-center justify-center mb-3">
+                      {ratingStars}
+                    </div>
+                  )}
+
+                  {/* Customer Name */}
+                  <h3 className="text-eatpur-dark text-lg md:text-xl font-display font-bold leading-tight mb-4 line-clamp-2">
+                    {review.name}
+                  </h3>
+
+                  {/* Verified Customer */}
+                  <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-[#EAF8DF] text-[#176D25] text-xs md:text-sm font-semibold whitespace-nowrap">
+
+                    <span className="w-4 h-4 rounded-full bg-[#168B32] text-white flex items-center justify-center text-[10px]">
+                      ✓
+                    </span>
+
+                    Verified Customer
+
+                  </div>
+
+                </figcaption>
+
+                {/* Bottom Green & Orange Design */}
+                <div className="absolute bottom-0 left-0 w-full h-7 overflow-hidden rounded-b-[20px]">
+
+                  <div
+                    className="absolute bottom-0 left-0 w-full h-5 bg-[#76B82A]"
+                    style={{
+                      clipPath:
+                        "polygon(0 50%, 35% 100%, 70% 55%, 100% 0, 100% 100%, 0 100%)"
+                    }}
+                  />
+
+                  <div
+                    className="absolute bottom-3 left-0 w-full h-2 bg-[#F58220]"
+                    style={{
+                      clipPath:
+                        "polygon(0 100%, 45% 100%, 100% 0, 100% 100%)"
+                    }}
+                  />
+
+                </div>
+
+              </figure>
+
+            );
+          })}
+
+        </div>
+
+      </ThreeDScrollTriggerRow>
+
+    </ThreeDScrollTriggerContainer>
+
+  ) : (
+
+    <div className="text-center py-10 italic text-eatpur-text">
+      No reviews yet. Be the first to share your experience!
+    </div>
+
+  )}
+
+</section>
+
 
       {/* Quick View Modal */}
       <AnimatePresence>
