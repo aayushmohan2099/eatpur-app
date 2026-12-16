@@ -1,16 +1,16 @@
 import React, { useMemo } from "react";
 
 const images = [
-  "/home/carousel/1.png",
-  "/home/carousel/2.png",
-  "/home/carousel/3.png",
-  "/home/carousel/4.png",
-  "/home/carousel/5.png",
-  "/home/carousel/6.png",
-  "/home/carousel/7.png",
-  "/home/carousel/8.png",
-  "/home/carousel/9.png",
-  "/home/carousel/10.png",
+  "/home/carousel/1.webp",
+  "/home/carousel/2.webp",
+  "/home/carousel/3.webp",
+  "/home/carousel/4.webp",
+  "/home/carousel/5.webp",
+  "/home/carousel/6.webp",
+  "/home/carousel/7.webp",
+  "/home/carousel/8.webp",
+  "/home/carousel/9.webp",
+  "/home/carousel/10.webp",
 ];
 
 const getRandom = (min, max) => Math.random() * (max - min) + min;

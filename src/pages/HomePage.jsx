@@ -1,7 +1,7 @@
 // src\pages\HomePage.jsx
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, Suspense, lazy } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { HomeAnalytics } from "../api/homepage"; // Ensure this uses the updated client/axios interceptor
+import { HomeAnalytics } from "../api/homepage"; 
 import { getBanners } from "../api/authApi";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -22,7 +22,7 @@ import {
 } from "react-icons/fa6";
 import { useCart } from "../context/CartContext";
 import { trackAddToCart } from "../utils/metaPixel";
-import Chatbot from "../components/Chatbot";
+// import Chatbot from "../components/Chatbot";
 import FloatingImagesBackground from "./FloatingBG/floatingBG";
 import DistortedGallery from "../components/DistortedGallery";
 // import FssaiLogo from "../assets/Img/fssailogo.webp";
@@ -45,6 +45,8 @@ import { createProductComment, getProductComments } from "../api/inventory";
 import CartButton from "../components/ui/CartButton";
 import AnnouncementTicker from "../components/AnnouncementTicker";
 import PageMeta from "../components/PageMeta";
+
+const Chatbot = lazy(() => import("../components/Chatbot"));
 
 export default function HomePage() {
   const { dispatch } = useCart();
@@ -78,7 +80,7 @@ export default function HomePage() {
   const [isCustomHeroBanner, setIsCustomHeroBanner] = useState(false);
   const [heroImageFailed, setHeroImageFailed] = useState(false);
   const [trendingProducts, setTrendingProducts] = useState([]);
-  const [productRatings, setProductRatings] = useState([]);
+  const [productRatings, setProductRatings] = useState({});
 
   const [topBlogs, setTopBlogs] = useState([]);
   const [userReviews, setUserReviews] = useState([]);
@@ -91,6 +93,45 @@ export default function HomePage() {
     startScrollLeft: 0,
     moved: false,
   });
+
+  const resolveBannerDestination = (clickUrl) => {
+    if (!clickUrl) return;
+
+    try {
+      const destination = new URL(clickUrl, window.location.origin);
+      if (!["http:", "https:"].includes(destination.protocol)) {
+        console.error("Unsupported homepage banner URL:", clickUrl);
+        return null;
+      }
+
+      const isLocalHost = ["localhost", "127.0.0.1", "::1"].includes(
+        window.location.hostname,
+      );
+      const isEatpurDomain =
+        destination.hostname.replace(/^www\./i, "") === "eatpur.in";
+      const isLocalDestination = destination.origin === window.location.origin;
+
+      if (isLocalDestination || (isLocalHost && isEatpurDomain)) {
+        return `${destination.pathname}${destination.search}${destination.hash}`;
+      }
+
+      return destination.href;
+    } catch (error) {
+      console.error("Invalid homepage banner URL:", clickUrl, error);
+      return null;
+    }
+  };
+
+  const openBannerDestination = (clickUrl) => {
+    const destination = resolveBannerDestination(clickUrl);
+    if (!destination) return;
+
+    if (destination.startsWith("/")) {
+      navigate(destination);
+    } else {
+      window.location.assign(destination);
+    }
+  };
 
   useEffect(() => {
     const track = bestSellersTrackRef.current;
@@ -175,13 +216,33 @@ export default function HomePage() {
   };
 
   const BASE_URL = "https://eatpur.in";
+  const isLocalHost = ["localhost", "127.0.0.1", "::1"].includes(
+    window.location.hostname,
+  );
+  const MEDIA_BASE_URL = isLocalHost ? "http://localhost:8000" : BASE_URL;
   const resolveProductImage = (image) => {
     if (typeof image !== "string" || !image) return image;
-    if (/^(https?:)?\/\//i.test(image) || image.startsWith("data:")) {
-      return image;
+    if (image.startsWith("data:")) return image;
+
+    if (/^(https?:)?\/\//i.test(image)) {
+      try {
+        const url = new URL(image, MEDIA_BASE_URL);
+        if (
+          isLocalHost &&
+          ["eatpur.in", "www.eatpur.in"].includes(url.hostname) &&
+          url.pathname.startsWith("/media/")
+        ) {
+          url.protocol = "http:";
+          url.hostname = "localhost";
+          url.port = "8000";
+        }
+        return url.toString();
+      } catch {
+        return image;
+      }
     }
 
-    return new URL(image, `${BASE_URL}/`).toString();
+    return new URL(image, `${MEDIA_BASE_URL}/`).toString();
   };
 
   useEffect(() => {
@@ -212,8 +273,8 @@ export default function HomePage() {
             resolveProductImage(banner.image),
           );
 
-          const bannerLinks = validBanners.map(
-            (banner) => banner.click_url || null,
+          const bannerLinks = validBanners.map((banner) =>
+            resolveBannerDestination(banner.click_url),
           );
 
           setHeroImageFailed(false);
@@ -294,6 +355,7 @@ export default function HomePage() {
           );
           setTrendingProducts(flatProducts);
 
+          /*
           // Shailendra Merger: Entries for rating
           const ratingEntries = await Promise.all(
             flatProducts.map(async (product) => {
@@ -333,6 +395,7 @@ export default function HomePage() {
             }),
           );
           setProductRatings(Object.fromEntries(ratingEntries.filter(Boolean)));
+          */
         }
 
         // 4. Map Featured Banners for Hero Carousel
@@ -349,8 +412,8 @@ export default function HomePage() {
             resolveProductImage(banner.image),
           );
 
-          const bannerLinks = validBanners.map(
-            (banner) => banner.click_url || null,
+          const bannerLinks = validBanners.map((banner) =>
+            resolveBannerDestination(banner.click_url),
           );
 
           setHeroImages(bannerUrls);
@@ -462,11 +525,22 @@ export default function HomePage() {
       />
       {/* Hero Section */}
       <section className="relative left-1/2 isolate h-[56.25vw] min-h-[220px] w-screen -translate-x-1/2 min-w-0 overflow-hidden bg-white md:h-[70vh] md:min-h-[520px]">
-        <div className="absolute inset-x-0 top-0 z-20">
+        <div className="absolute inset-x-0 top-0 z-20 min-h-[36px]">
           <AnnouncementTicker />
         </div>
         {(heroImages.length === 0 || heroImageFailed) && (
-          <div className="absolute inset-0 z-[5] bg-[url('/home/Mobanner.png')] bg-cover bg-center">
+          <div className="absolute inset-0 z-[5]">
+            <img
+              src="/home/Mobanner.webp"
+              alt=""
+              aria-hidden="true"
+              width="1200"
+              height="800"
+              fetchPriority="high"
+              loading="eager"
+              decoding="sync"
+              className="absolute inset-0 w-full h-full object-cover pointer-events-none"
+            />
             <FloatingImagesBackground />
           </div>
         )}
@@ -477,13 +551,9 @@ export default function HomePage() {
                 ? "cursor-pointer"
                 : "cursor-default"
             }`}
-            onClick={() => {
-              const clickUrl = heroBannerLinks[currentHeroIndex];
-
-              if (clickUrl) {
-                window.location.href = clickUrl;
-              }
-            }}
+            onClick={() =>
+              openBannerDestination(heroBannerLinks[currentHeroIndex])
+            }
             role={heroBannerLinks[currentHeroIndex] ? "link" : undefined}
             tabIndex={heroBannerLinks[currentHeroIndex] ? 0 : undefined}
             onKeyDown={(event) => {
@@ -492,7 +562,7 @@ export default function HomePage() {
                 (event.key === "Enter" || event.key === " ")
               ) {
                 event.preventDefault();
-                window.location.href = heroBannerLinks[currentHeroIndex];
+                openBannerDestination(heroBannerLinks[currentHeroIndex]);
               }
             }}
             aria-label="Open featured banner destination"
@@ -501,6 +571,11 @@ export default function HomePage() {
               key={heroImages[currentHeroIndex]}
               src={heroImages[currentHeroIndex]}
               alt="EatPur featured banner"
+              width="1400"
+              height="520"
+              fetchPriority="high"
+              loading="eager"
+              decoding="sync"
               className="h-full w-full object-contain md:object-fill"
               onError={() => {
                 setHeroImageFailed(true);
@@ -728,6 +803,7 @@ export default function HomePage() {
                 src="/icons/flourish-left.png"
                 alt="~"
                 className="h-6 opacity-60 hidden md:block"
+                loading="lazy"
                 onError={(e) => (e.target.style.display = "none")}
               />
               🌿 Shop by Need 🌿
@@ -735,6 +811,7 @@ export default function HomePage() {
                 src="/icons/flourish-right.png"
                 alt="~"
                 className="h-6 opacity-60 hidden md:block"
+                loading="lazy"
                 onError={(e) => (e.target.style.display = "none")}
               />
             </h2>
@@ -831,9 +908,16 @@ export default function HomePage() {
                 >
                   {trendingProducts.map((product) => {
                     const fallbackImage = "/home/prod-carousel/MultiFlour.jpeg";
-                    const mediaImage = Array.isArray(product.media)
-                      ? product.media.map((media) => media?.image).find(Boolean)
-                      : null;
+                    const mediaItems = Array.isArray(product.media)
+                      ? product.media
+                      : product.media
+                        ? [product.media]
+                        : [];
+                    const mediaImage = mediaItems
+                      .map((media) =>
+                        typeof media === "string" ? media : media?.image,
+                      )
+                      .find(Boolean);
                     const coverImage = Array.isArray(product.cover_image)
                       ? product.cover_image[0]
                       : product.cover_image;
@@ -912,8 +996,20 @@ export default function HomePage() {
                             transition={{ duration: 0.4 }}
                             src={displayImg}
                             alt={product.name}
+                            width="320"
+                            height="213"
                             className="h-full object-contain drop-shadow-md rounded-t-xl mix-blend-multiply"
                             loading="lazy"
+                            decoding="async"
+                            onError={(event) => {
+                              if (
+                                event.currentTarget.src !==
+                                new URL(fallbackImage, window.location.origin)
+                                  .href
+                              ) {
+                                event.currentTarget.src = fallbackImage;
+                              }
+                            }}
                           />
                         </div>
 
@@ -989,12 +1085,9 @@ export default function HomePage() {
                               {Number(product.fixed_price) >
                               Number(product.discounted_price) ? (
                                 <>
-                                  <div className="flex items-start mb-0.5">
-                                    <span className="relative text-sm font-sans text-eatpur-text-light font-medium">
-                                      ₹{product.fixed_price}
-                                      <span className="absolute top-1/2 left-[-10%] w-[120%] h-[1.5px] bg-rose-500/80 -rotate-[12deg]"></span>
-                                    </span>
-                                  </div>
+                                  <span className="mb-0.5 text-sm font-sans text-eatpur-text-light font-medium line-through decoration-rose-500/80 decoration-[1.5px]">
+                                    ₹{product.fixed_price}
+                                  </span>
                                   <span className="text-2xl font-bold text-eatpur-dark">
                                     ₹{product.discounted_price}
                                   </span>
@@ -1285,9 +1378,8 @@ export default function HomePage() {
                   {Number(quickViewProduct.fixed_price) >
                     Number(quickViewProduct.discounted_price) && (
                     <div className="flex flex-col items-start">
-                      <span className="relative text-xl font-sans text-eatpur-text-light font-medium">
+                      <span className="text-xl font-sans text-eatpur-text-light font-medium line-through decoration-rose-500/80 decoration-2">
                         ₹{quickViewProduct.fixed_price}
-                        <span className="absolute top-1/2 left-[-5%] w-[110%] h-[2px] bg-rose-500/80 -rotate-[12deg]"></span>
                       </span>
                       <span className="text-rose-600 font-bold text-xs uppercase tracking-wider bg-rose-50 px-2 py-0.5 rounded mt-1">
                         Save {quickViewProduct.discount_percentage}%
@@ -1498,7 +1590,11 @@ export default function HomePage() {
         <FaCommentDots size={24} />
       </button>
 
-      <Chatbot isOpen={isChatOpen} onClose={() => setIsChatOpen(false)} />
+      {isChatOpen && (
+        <Suspense fallback={null}>
+          <Chatbot isOpen={isChatOpen} onClose={() => setIsChatOpen(false)} />
+        </Suspense>
+      )}
     </div>
   );
 }

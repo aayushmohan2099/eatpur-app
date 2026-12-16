@@ -11,7 +11,7 @@ import {
   FaReceipt,
   FaLeaf,
 } from "react-icons/fa6";
-import Logo from "../assets/Logo3D.png";
+import Logo from "../assets/Logo3D.webp";
 import PolicyModal from "./PolicyModal";
 
 // Certificates PDFs
