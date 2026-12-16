@@ -1,6 +1,6 @@
 import React from "react";
 import { motion } from "framer-motion";
-import Logo3D from "../../../assets/Logo3D.png";
+import Logo3D from "../../../assets/Logo3D.webp";
 
 const SurveyHero = ({
   brand = "Eatpur Naturals",
