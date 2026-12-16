@@ -145,7 +145,15 @@ export default function AppRoutes() {
           <Route path="/recipes/:id" element={<RecipeDetailPage />} />
           <Route path="/about" element={<AboutPage />} />
           <Route path="/contact" element={<ContactPage />} />
-          <Route path="/for-farmers" element={<ForFarmersPage />} />
+          <Route
+  path="/for-farmers"
+  element={
+    <>
+      <ForFarmersPage />
+      <FarmerPopLogo formRoute="/for-farmers" />
+    </>
+  }
+/>
 
           {/* Existing Blogs functionally untouched */}
           <Route path="/blogs" element={<BlogsPage />} />
@@ -224,7 +232,7 @@ export default function AppRoutes() {
         <Route path="/feedback" element={<FeedbackForm />} />
         <Route path="/survey" element={<EatpurSurveyPage />} />
       </Routes>
-      <FarmerPopLogo formRoute="/for-farmers" />
+     
     </>
   );
 }

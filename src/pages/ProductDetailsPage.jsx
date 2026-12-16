@@ -336,8 +336,209 @@ export default function ProductDetailsPage() {
   const tabs = ["nutrition", "ingredients", "instructions to cook", "reviews"];
 
   // Product details content.
-  const detailsContent = (
-    <>
+ const detailsContent = (
+  <>
+    <style>{`
+      /* LARGE DESKTOP */
+      @media (min-width: 1400px) {
+        .product-details-grid {
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        }
+
+        .product-gallery {
+          padding: 2rem !important;
+        }
+
+        .product-info-section {
+          padding: 2.5rem !important;
+        }
+      }
+      /* MOBILE SCROLL FIX */
+@media (max-width: 900px) {
+  /* Allow modal content to scroll vertically */
+  .product-details-scroll {
+    height: 100% !important;
+    overflow-x: hidden !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Allow grid to expand according to its content */
+  .product-details-grid {
+    height: auto !important;
+    min-height: 100% !important;
+    grid-template-rows: auto auto 1fr;
+    align-items: start;
+  }
+
+  /* Do not force image gallery to occupy full modal height */
+  .product-gallery {
+    height: auto !important;
+    min-height: 0 !important;
+  }
+
+  /* Allow product information to expand */
+  .product-info-section {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+  }
+
+  /* Let product information content display naturally */
+  .product-info-section > div:first-child {
+    overflow: visible !important;
+  }
+}
+      /* LAPTOP */
+      @media (max-width: 1200px) {
+        .product-gallery {
+          padding: 1.25rem !important;
+        }
+
+        .product-info-section {
+          padding: 1.5rem !important;
+        }
+      }
+
+      /* TABLET / SMALL LAPTOP */
+      @media (max-width: 1024px) {
+        .product-info-section {
+          padding: 1.25rem !important;
+        }
+
+        .product-info-section h1 {
+          font-size: 1.8rem;
+        }
+      }
+
+      /* TABLET */
+      @media (max-width: 900px) {
+        .product-details-grid {
+          grid-template-columns: minmax(0, 1fr);
+          grid-template-areas:
+            "image"
+            "cart"
+            "info";
+        }
+
+        .product-gallery {
+          grid-area: image;
+        }
+
+        .mobile-cart-section {
+          grid-area: cart;
+          display: block;
+          padding: 14px 20px;
+          background: white;
+        }
+
+        .product-info-section {
+          grid-area: info;
+        }
+
+        .desktop-cart-section {
+          display: none;
+        }
+      }
+
+      /* MOBILE */
+     @media (max-width: 600px) {
+  .product-details-grid {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-rows: auto auto auto !important;
+    grid-template-areas:
+      "image"
+      "cart"
+      "info";
+    align-items: start;
+    height: auto !important;
+  }
+
+  .product-gallery {
+    grid-area: image;
+    min-height: 0;
+    padding: 0.75rem !important;
+  }
+
+  .product-gallery > div:first-child {
+    height: 260px !important;
+    min-height: 0;
+  }
+
+  .mobile-cart-section {
+    grid-area: cart;
+    display: block !important;
+    position: relative !important;
+    top: auto !important;
+    z-index: 1;
+    padding: 12px 15px;
+    background: white;
+    border: none !important;
+    box-shadow: none !important;
+  }
+
+  .desktop-cart-section {
+    display: none !important;
+  }
+
+  .product-info-section {
+    grid-area: info;
+    padding: 1rem !important;
+    min-width: 0;
+    min-height: 0;
+  }
+
+  .product-info-section h1 {
+    font-size: 1.6rem;
+  }
+
+  .product-info-section .text-4xl {
+    font-size: 1.8rem;
+  }
+}
+
+      /* SMALL MOBILE */
+      @media (max-width: 390px) {
+       .product-gallery > div:first-child {
+  height: 220px !important;
+}
+
+
+        .product-gallery {
+          padding: 0.5rem !important;
+        }
+
+        .mobile-cart-section {
+  padding: 10px;
+  position: relative !important;
+}
+
+        .product-info-section {
+          padding: 0.85rem !important;
+        }
+
+        .product-info-section h1 {
+          font-size: 1.4rem;
+        }
+
+        .product-info-section .text-4xl {
+          font-size: 1.6rem;
+        }
+      }
+
+      /* DESKTOP */
+      @media (min-width: 901px) {
+        .mobile-cart-section {
+          display: none;
+        }
+
+        .desktop-cart-section {
+          display: block;
+        }
+      }
+    `}</style>
+
       <PageMeta
         title={`${product.name} | EatPur Naturals`}
         description={
@@ -371,15 +572,13 @@ export default function ProductDetailsPage() {
 
       {/* Main Two Column Layout */}
       <div
-        className={`grid grid-cols-1 md:grid-cols-2 gap-0 ${
-          isModal
-            ? "h-full min-h-0 grid-rows-[minmax(160px,32vh)_minmax(0,1fr)] md:grid-rows-1"
-            : ""
-        }`}
-      >
+  className={`product-details-grid grid grid-cols-1 md:grid-cols-2 gap-0 ${
+    isModal ? "h-full min-h-0" : ""
+  }`}
+>
         {/* LEFT: Product Image Gallery */}
-        <div
-          className={`bg-eatpur-green-dark p-2 ${
+       <div
+  className={`product-gallery bg-eatpur-green-dark p-2 ${
             isModal
               ? "h-full min-h-0 flex flex-col"
               : "p-4 sm:p-6 md:p-8"
@@ -428,10 +627,24 @@ export default function ProductDetailsPage() {
             </div>
           )}
         </div>
-
+         {/* MOBILE: Add To Cart - Immediately Below Image */}
+<div className="mobile-cart-section">
+  <CartButton
+    onClick={() => {
+      trackAddToCart(product);
+      dispatch({
+        type: "ADD_ITEM",
+        payload: product,
+      });
+    }}
+    onAnimationComplete={() => {
+      dispatch({ type: "OPEN_CART" });
+    }}
+  />
+</div>
         {/* RIGHT: Product Information */}
         <div
-          className={`p-5 sm:p-6 lg:p-8 flex flex-col bg-white ${
+  className={`product-info-section p-5 sm:p-6 lg:p-8 flex flex-col bg-white ${
             isModal ? "h-full min-h-0 overflow-hidden" : ""
           }`}
         >
@@ -695,11 +908,11 @@ export default function ProductDetailsPage() {
           </div>
 
           {/* Add To Cart */}
-          <div
-            className={`shrink-0 border-t border-eatpur-gray-light ${
-              isModal ? "mt-3 pt-3" : "mt-7 pt-5"
-            }`}
-          >
+         <div
+  className={`desktop-cart-section shrink-0 border-t border-eatpur-gray-light ${
+    isModal ? "mt-3 pt-3" : "mt-7 pt-5"
+  }`}
+>
             <CartButton
               onClick={() => {
                 trackAddToCart(product);
@@ -744,7 +957,9 @@ export default function ProductDetailsPage() {
           </button>
 
           {/* Product Details */}
-          <div className="h-full overflow-hidden">{detailsContent}</div>
+         <div className="product-details-scroll h-full overflow-hidden">
+  {detailsContent}
+</div>
         </div>
       </div>,
       document.body,
