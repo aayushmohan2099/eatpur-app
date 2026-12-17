@@ -26,10 +26,24 @@ export default defineConfig({
     target: "es2020",
     rollupOptions: {
       output: {
-        manualChunks: {
-          "react-vendor": ["react", "react-dom", "react-router-dom"],
-          "motion-vendor": ["framer-motion"],
-          "icons-vendor": ["react-icons"],
+        manualChunks(id) {
+          const normalizedId = id.replace(/\\/g, "/");
+          if (!normalizedId.includes("node_modules/")) return;
+
+          if (normalizedId.includes("node_modules/framer-motion/")) {
+            return "motion-vendor";
+          }
+          if (normalizedId.includes("node_modules/react-icons/")) {
+            return "icons-vendor";
+          }
+          if (
+            normalizedId.includes("node_modules/react/") ||
+            normalizedId.includes("node_modules/react-dom/") ||
+            normalizedId.includes("node_modules/react-router/") ||
+            normalizedId.includes("node_modules/react-router-dom/")
+          ) {
+            return "react-vendor";
+          }
         },
       },
     },
