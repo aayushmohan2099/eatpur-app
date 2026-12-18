@@ -1,6 +1,21 @@
+# Robots.txt for https://eatpur.in (EatPur Naturals LLP)
+# Served at https://eatpur.in/robots.txt as UTF-8 plain text
+
 User-agent: *
+# Allow public pages, static/media assets, and public GET APIs needed for JS rendering
 Allow: /
+Allow: /assets/
+Allow: /static/
+Allow: /media/
+Allow: /api/dashboard/
+Allow: /api/inventory/
+Allow: /api/blog/
+
+# Save crawl budget on transactional, account, and non-public API routes
 Disallow: /admin/
 Disallow: /checkout
+Disallow: /cart
+Disallow: /user/
+Disallow: /api/
 
 Sitemap: https://eatpur.in/sitemap.xml
