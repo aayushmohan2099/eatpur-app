@@ -603,12 +603,13 @@ export default function CreateWhatsappCampaign() {
                 <option value="VIDEO">VIDEO</option>
                 <option value="DOCUMENT">DOCUMENT</option>
                 <option value="LOCATION">LOCATION</option>
+                <option value="CONTACT">CAROUESEL</option>
               </select>
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                Combirds API Campaign Name (Optional while PENDING)
+                Eatpur Campaign Name 
               </label>
               <input
                 type="text"
@@ -704,7 +705,7 @@ export default function CreateWhatsappCampaign() {
           <div>
             <div className="flex items-center justify-between mb-1">
               <label className="text-xs font-semibold text-slate-700">
-                Default Template Params (One per line, optional)
+                Simple Values (One per line)
               </label>
               <span className="text-[11px] text-slate-500">
                 {enteredParamsCount} entered

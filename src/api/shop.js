@@ -195,3 +195,15 @@ export const deleteWhatsappTemplate = (id) => {
     method: "DELETE",
   });
 };
+
+
+export const getAdminDashboard = (days = 30, chartRange = "this_month") => {
+  const params = new URLSearchParams({
+    days: String(days),
+    chart_range: chartRange,
+  });
+
+  return apiFetch(`/admin-dashboard/admin/dashboard/?${params.toString()}`, {
+    method: "GET",
+  });
+};
