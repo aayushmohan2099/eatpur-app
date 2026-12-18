@@ -19,6 +19,7 @@ import CouponsWorkspace from "./CreateCoupon";
 import HBList from "./DashComps/HBList";
 import Announcements from "./Announcements";
 import PageMeta from "../../../components/PageMeta";
+import CreateWhatsappCampaign from "./CreateWhatsappCampaign";
 
 export default function AdminDashboard() {
   const navigate = useNavigate();
@@ -93,6 +94,11 @@ export default function AdminDashboard() {
       path: "/admin/dashboard/staff/",
       isExternalPage: false,
     },
+    {
+      name: "Create Whatsapp Campaign",
+      path: "/admin/dashboard/create-whatsapp-campaign/",
+      isExternalPage: false,
+    },
   ];
 
   // Dynamic sub-navigation mapping
@@ -100,7 +106,7 @@ export default function AdminDashboard() {
     Dashboard: ["Overview", "Homepage Banners", "Sales Reports"],
     Products: ["All Products", "Add New Product", "Categories", "Discounts"],
     Inventory: ["Stock Levels", "Warehouses"],
-    Orders: ["All Orders"],
+    Orders: ["All Orders", "Create Whatsapp Campaign",],
     Logistics: ["Overview", "Financials", "Saved Addresses", "Audit Logs"],
     Customers: ["Customer List", "Customer Segments", "Loyalty Program"],
     Reviews: ["All Reviews", "Pending Approval", "Reported"],
@@ -219,9 +225,7 @@ export default function AdminDashboard() {
 
         <main className="min-w-0 flex-1 space-y-6 overflow-hidden">
           <div className="flex items-center justify-between mb-2">
-            <div className="text-sm text-slate-500 bg-white px-3 py-1.5 rounded-full border border-slate-200 shadow-sm">
-              Last updated: Just now
-            </div>
+            
           </div>
 
           {/* DYNAMIC COMPONENT LOADER PLACEHOLDER */}
@@ -260,7 +264,7 @@ export default function AdminDashboard() {
           {activeTab === "Inventory" && (
             <StockMgmnt activeSubTab={activeSubTab} />
           )}
-          {activeTab === "Orders" && (
+          {activeTab === "Orders" && activeSubTab === "All Orders" && (
             <OrdersWorkspace activeSubTab={activeSubTab} />
           )}
           {activeTab === "Logistics" && (
@@ -298,6 +302,10 @@ export default function AdminDashboard() {
           {/* Customer Workspace Container */}
           {activeTab === "Customers" && (
             <CustomerWorkspace activeSubTab={activeSubTab} />
+          )}
+          {/* Create Whatsapp Campaign Workspace Container */}
+          {activeTab === "Orders" && activeSubTab === "Create Whatsapp Campaign" && (
+            <CreateWhatsappCampaign activeSubTab={activeSubTab} />
           )}
         </main>
       </div>

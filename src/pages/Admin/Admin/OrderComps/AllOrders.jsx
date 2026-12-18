@@ -1,6 +1,10 @@
 // src/pages/Admin/Admin/OrderComps/AllOrders.jsx
 import React, { useState, useEffect } from "react";
-import { getAdminOrders } from "../../../../api/shop";
+import {
+  getAdminOrders,
+  getWhatsappTemplates,
+  sendWhatsappMessage,
+} from "../../../../api/shop";
 import { generateLabels } from "../../../../api/logistics";
 import EatpurTable from "../UniComps/Table";
 import Badge from "../UniComps/Badge";
@@ -12,9 +16,9 @@ import DownloadInvoice from "../../../User/Components/InvoiceComps/DownloadInvoi
 import OrderHeader from "./OrderHeader";
 import { createPrintLabel } from "./createPrintLabel";
 import { FaCircleInfo } from "react-icons/fa6";
-import { FaEnvelope, FaWhatsapp } from "react-icons/fa";
+import { FaEnvelope, FaWhatsapp, FaTimes, FaCheckCircle } from "react-icons/fa";
 
-// Helper component for beautiful info tooltips
+// Helper component for info tooltips
 const InfoTooltip = ({ content }) => (
   <div className="group relative inline-flex items-center justify-center ml-1.5 cursor-help z-20">
     <FaCircleInfo className="text-slate-400 hover:text-slate-600 transition-colors text-xs" />
@@ -24,6 +28,157 @@ const InfoTooltip = ({ content }) => (
     </div>
   </div>
 );
+
+const normalizeWhatsappPhone = (phone = "") => {
+  const digits = String(phone).replace(/\D/g, "");
+  if (digits.length === 10) return `+91${digits}`;
+  if (digits.length === 11 && digits.startsWith("0")) {
+    return `+91${digits.slice(1)}`;
+  }
+  if (digits.length >= 11 && digits.length <= 15) return `+${digits}`;
+  return "";
+};
+
+const replaceRecipientPlaceholders = (value, recipient) =>
+  String(value ?? "")
+    .replace(/[\u200B-\u200D\uFEFF]/g, "")
+    .trim()
+    .replaceAll("{name}", recipient?.user_name || "Customer")
+    .replaceAll("{order_id}", String(recipient?.order?.id ?? ""))
+    .replaceAll("{amount}", String(recipient?.order?.total_amount ?? ""));
+
+// Resolve template parameters with recipient-specific placeholders
+const resolveTemplateParams = (params, recipient) => {
+  const list = Array.isArray(params)
+    ? params
+    : String(params || "")
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean);
+
+  return list
+    .map((item) => replaceRecipientPlaceholders(item, recipient))
+    .filter(Boolean);
+};
+
+// Resolve dynamic placeholders inside saved template buttons
+const resolveTemplateButtons = (buttons, recipient, couponCodeOverride = "") => {
+  if (!Array.isArray(buttons) || buttons.length === 0) return [];
+
+  return buttons.map((btn) => {
+    const parameters = Array.isArray(btn.parameters)
+      ? btn.parameters.map((param) => ({
+          ...param,
+          ...(param.coupon_code !== undefined
+            ? {
+                coupon_code: replaceRecipientPlaceholders(
+                  param.coupon_code,
+                  recipient,
+                ),
+              }
+            : {}),
+          ...(param.text !== undefined
+            ? { text: replaceRecipientPlaceholders(param.text, recipient) }
+            : {}),
+          ...(param.payload !== undefined
+            ? {
+                payload: replaceRecipientPlaceholders(param.payload, recipient),
+              }
+            : {}),
+        }))
+      : [];
+
+    if (btn.sub_type === "copy_code") {
+      const codeIndex = parameters.findIndex(
+        (param) =>
+          param &&
+          typeof param === "object" &&
+          (param.type === "coupon_code" || "coupon_code" in param),
+      );
+      const configuredCode =
+        codeIndex >= 0 ? String(parameters[codeIndex].coupon_code || "").trim() : "";
+      const fallbackCode = replaceRecipientPlaceholders(
+        couponCodeOverride,
+        recipient,
+      );
+
+      if (codeIndex >= 0 && !configuredCode && fallbackCode) {
+        parameters[codeIndex] = {
+          ...parameters[codeIndex],
+          type: "coupon_code",
+          coupon_code: fallbackCode,
+        };
+      } else if (codeIndex < 0 && fallbackCode) {
+        parameters.push({
+          type: "coupon_code",
+          coupon_code: fallbackCode,
+        });
+      }
+    }
+
+    return { ...btn, parameters };
+  });
+};
+
+const getButtonPreviewLabel = (btn) => {
+  const firstParam = Array.isArray(btn?.parameters) ? btn.parameters[0] : {};
+  if (btn?.sub_type === "copy_code") {
+    return firstParam?.coupon_code
+      ? `Copy code: ${firstParam.coupon_code}`
+      : "Copy offer code";
+  }
+  if (btn?.sub_type === "url") {
+    return firstParam?.text
+      ? `Open link (${firstParam.text})`
+      : "Visit website";
+  }
+  return firstParam?.payload || "Quick reply";
+};
+
+const renderBodyPreview = (templateFormat, params) => {
+  if (!templateFormat) return "";
+  return templateFormat.replace(/\{\{(\d+)\}\}/g, (match, num) => {
+    const idx = Number(num) - 1;
+    return params[idx] !== undefined && params[idx] !== "" ? params[idx] : match;
+  });
+};
+
+const getFilenameFromUrl = (url = "") => {
+  try {
+    const clean = url.split("?")[0];
+    const parts = clean.split("/");
+    return parts[parts.length - 1] || "template.jpg";
+  } catch {
+    return "template.jpg";
+  }
+};
+
+const getStatusBadgeClasses = (status) => {
+  switch (status) {
+    case "APPROVED":
+      return "bg-emerald-50 text-emerald-700 border-emerald-200";
+    case "REJECTED":
+      return "bg-red-50 text-red-700 border-red-200";
+    default:
+      return "bg-amber-50 text-amber-700 border-amber-200";
+  }
+};
+
+const formatApiError = (err, fallback) => {
+  const data = err?.response?.data;
+  if (data) {
+    if (typeof data === "string") return data;
+    if (data?.combirds_response?.errorMessage) {
+      return data.combirds_response.errorMessage;
+    }
+    if (data?.combirds_response?.message) {
+      return data.combirds_response.message;
+    }
+    if (data?.detail) return data.detail;
+    return JSON.stringify(data);
+  }
+  return err?.message || fallback;
+};
 
 export default function AllOrders({
   defaultPaymentStatus = "",
@@ -62,8 +217,18 @@ export default function AllOrders({
   const [selectedOrderForTimeline, setSelectedOrderForTimeline] =
     useState(null);
   const [selectedOrders, setSelectedOrders] = useState({});
-  const [whatsappQueue, setWhatsappQueue] = useState([]);
-  const [whatsappQueueIndex, setWhatsappQueueIndex] = useState(0);
+
+  // Direct WhatsApp API Modal State
+  const [isWhatsappModalOpen, setIsWhatsappModalOpen] = useState(false);
+  const [savedTemplates, setSavedTemplates] = useState([]);
+  const [templatesLoading, setTemplatesLoading] = useState(false);
+  const [selectedTemplateId, setSelectedTemplateId] = useState(null);
+  const [copyCodeOverride, setCopyCodeOverride] = useState("");
+  const [waError, setWaError] = useState("");
+  const [waSending, setWaSending] = useState(false);
+  const [waProgress, setWaProgress] = useState({ current: 0, total: 0 });
+  const [waResults, setWaResults] = useState([]);
+  const [waToast, setWaToast] = useState(null);
 
   const fetchOrders = async (page = 1) => {
     setLoading(true);
@@ -80,11 +245,11 @@ export default function AllOrders({
         date_to: dateTo,
       };
       const response = await getAdminOrders(params);
-      const getPageData = (response) => {
-        const data = response?.data ?? response;
+      const getPageData = (res) => {
+        const data = res?.data ?? res;
         return {
           results: Array.isArray(data) ? data : data?.results || [],
-          count: data?.count ?? response?.count,
+          count: data?.count ?? res?.count,
         };
       };
 
@@ -128,7 +293,7 @@ export default function AllOrders({
     dateTo,
   ]);
 
-  // LOGISTICS ACTIONS
+  // Logistics actions
   const openDispatchModal = (order) => {
     setSelectedOrderForDispatch(order);
     setIsDispatchModalOpen(true);
@@ -138,7 +303,6 @@ export default function AllOrders({
     if (!trackingIds || trackingIds.length === 0) return;
 
     setActionLoading(true);
-
     try {
       const res = await generateLabels(trackingIds);
       const responseData = res?.data || res;
@@ -151,7 +315,7 @@ export default function AllOrders({
         throw new Error("No label data was returned by Ekart.");
       }
 
-      // Print each generated label.
+      // Print each generated label sequentially
       labels.forEach((label, index) => {
         setTimeout(() => {
           createPrintLabel(label);
@@ -191,22 +355,30 @@ export default function AllOrders({
   const selectedEmails = [
     ...new Set(
       selectedOrderList
-        .map((order) => order.customer_email || order.consignee_email || order.email)
+        .map(
+          (order) =>
+            order.customer_email || order.consignee_email || order.email,
+        )
         .filter(Boolean),
     ),
   ];
-  const selectedWhatsappNumbers = [
-    ...new Set(
-      selectedOrderList
-        .map((order) => {
-          const phone =
-            order.customer_phone || order.consignee_phone || order.phone || "";
-          const digits = String(phone).replace(/\D/g, "");
-          return digits.length === 10 ? `91${digits}` : digits;
-        })
-        .filter((phone) => phone.length >= 10),
-    ),
-  ];
+
+  // Deduplicate selected WhatsApp recipients by normalized phone number
+  const selectedWhatsappRecipients = Object.values(
+    selectedOrderList.reduce((acc, order) => {
+      const destination = normalizeWhatsappPhone(
+        order.customer_phone || order.consignee_phone || order.phone || "",
+      );
+      if (destination && !acc[destination]) {
+        acc[destination] = {
+          destination,
+          user_name: order.customer_name || order.consignee_name || "Customer",
+          order,
+        };
+      }
+      return acc;
+    }, {}),
+  );
 
   const handleBulkEmail = () => {
     if (!selectedEmails.length) return;
@@ -219,28 +391,176 @@ export default function AllOrders({
     );
   };
 
-  const handleBulkWhatsApp = () => {
-    if (!selectedWhatsappNumbers.length) return;
-    setWhatsappQueue(selectedWhatsappNumbers);
-    setWhatsappQueueIndex(0);
-    window.open(
-      `https://wa.me/${selectedWhatsappNumbers[0]}`,
-      "_blank",
-      "noopener,noreferrer",
-    );
+  const fetchSavedTemplates = async () => {
+    setTemplatesLoading(true);
+    setWaError("");
+    try {
+      const res = await getWhatsappTemplates();
+      const data = res?.data ?? res;
+      const list = Array.isArray(data) ? data : data?.results || [];
+      setSavedTemplates(list);
+
+      if (list.length > 0) {
+        setSelectedTemplateId(list[0].id);
+      } else {
+        setSelectedTemplateId(null);
+      }
+    } catch (err) {
+      console.error("Failed to fetch WhatsApp templates:", err);
+      setWaError(
+        formatApiError(err, "Failed to load saved WhatsApp templates."),
+      );
+    } finally {
+      setTemplatesLoading(false);
+    }
   };
 
-  const handleNextWhatsapp = () => {
-    const nextIndex = whatsappQueueIndex + 1;
-    const nextNumber = whatsappQueue[nextIndex];
-    if (!nextNumber) {
-      setWhatsappQueue([]);
-      setWhatsappQueueIndex(0);
+  const handleOpenWhatsappModal = () => {
+    if (!selectedWhatsappRecipients.length) return;
+    setWaError("");
+    setWaResults([]);
+    setWaProgress({ current: 0, total: 0 });
+    setSelectedTemplateId(null);
+    setCopyCodeOverride("");
+    setIsWhatsappModalOpen(true);
+    fetchSavedTemplates();
+  };
+
+  const selectedTemplate = savedTemplates.find(
+    (tpl) => tpl.id === selectedTemplateId,
+  );
+  const selectedCopyCodeButtons = Array.isArray(
+    selectedTemplate?.default_buttons,
+  )
+    ? selectedTemplate.default_buttons.filter(
+        (button) => button?.sub_type === "copy_code",
+      )
+    : [];
+  const hasMissingCouponCode = selectedCopyCodeButtons.some((button) => {
+    const parameter = Array.isArray(button.parameters)
+      ? button.parameters.find(
+        (item) =>
+          item &&
+          typeof item === "object" &&
+          (item.type === "coupon_code" || "coupon_code" in item),
+        )
+      : null;
+    return !String(parameter?.coupon_code || "").trim();
+  });
+
+  // Send selected template directly to all recipients without extra inputs
+  const handleSendBulkWhatsApp = async () => {
+    if (!selectedTemplate) {
+      setWaError("Please select a template first.");
       return;
     }
 
-    window.open(`https://wa.me/${nextNumber}`, "_blank", "noopener,noreferrer");
-    setWhatsappQueueIndex(nextIndex);
+    const campaignName = (
+      selectedTemplate.campaign_name ||
+      selectedTemplate.template_name ||
+      ""
+    ).trim();
+
+    if (!campaignName) {
+      setWaError(
+        "Selected template does not have a valid campaign or template name.",
+      );
+      return;
+    }
+
+    if (hasMissingCouponCode && !copyCodeOverride.trim()) {
+      setWaError(
+        "This template has a Copy Code button without a coupon code. Enter a coupon code before sending.",
+      );
+      return;
+    }
+
+    setWaError("");
+    setWaToast(null);
+    setWaSending(true);
+    setWaResults([]);
+    setWaProgress({ current: 0, total: selectedWhatsappRecipients.length });
+
+    let sent = 0;
+    let failed = 0;
+    const results = [];
+
+    for (let i = 0; i < selectedWhatsappRecipients.length; i += 1) {
+      const recipient = selectedWhatsappRecipients[i];
+      const payload = {
+        campaign_name: campaignName,
+        destination: recipient.destination,
+        user_name: recipient.user_name,
+      };
+
+      const templateParams = resolveTemplateParams(
+        selectedTemplate.default_template_params,
+        recipient,
+      );
+      if (templateParams.length > 0) {
+        payload.template_params = templateParams;
+      }
+
+      if (selectedTemplate.image_url) {
+        payload.media_url = selectedTemplate.image_url;
+        payload.media_filename = getFilenameFromUrl(selectedTemplate.image_url);
+      }
+
+      const resolvedButtons = resolveTemplateButtons(
+        selectedTemplate.default_buttons,
+        recipient,
+        copyCodeOverride,
+      );
+      if (resolvedButtons.length > 0) {
+        payload.buttons = resolvedButtons;
+      }
+
+      try {
+        const res = await sendWhatsappMessage(payload);
+        const data = res?.data ?? res;
+
+        if (data?.success) {
+          sent += 1;
+          results.push({
+            destination: recipient.destination,
+            name: recipient.user_name,
+            ok: true,
+            message: "Submitted to Combirds",
+          });
+        } else {
+          failed += 1;
+          results.push({
+            destination: recipient.destination,
+            name: recipient.user_name,
+            ok: false,
+            message:
+              data?.combirds_response?.errorMessage ||
+              data?.combirds_response?.message ||
+              "API returned success: false",
+          });
+        }
+      } catch (err) {
+        failed += 1;
+        results.push({
+          destination: recipient.destination,
+          name: recipient.user_name,
+          ok: false,
+          message: formatApiError(err, "Request failed"),
+        });
+      }
+
+      setWaProgress({
+        current: i + 1,
+        total: selectedWhatsappRecipients.length,
+      });
+      setWaResults([...results]);
+    }
+
+    setWaSending(false);
+    setWaToast({
+      type: failed === 0 ? "success" : "error",
+      message: `WhatsApp batch complete — Submitted: ${sent}, Failed: ${failed}`,
+    });
   };
 
   const getPaymentBadgeType = (status) => {
@@ -384,6 +704,24 @@ export default function AllOrders({
     };
   });
 
+  const firstRecipient = selectedWhatsappRecipients[0] || null;
+  const previewParams = resolveTemplateParams(
+    selectedTemplate?.default_template_params,
+    firstRecipient,
+  );
+  const previewButtons = resolveTemplateButtons(
+    selectedTemplate?.default_buttons,
+    firstRecipient,
+    copyCodeOverride,
+  );
+  const renderedPreview = renderBodyPreview(
+    selectedTemplate?.template_format || "",
+    previewParams,
+  );
+  const isLocalImageUrl = /https?:\/\/(localhost|127\.0\.0\.1)(:|\/)/i.test(
+    selectedTemplate?.image_url || "",
+  );
+
   return (
     <div className="space-y-6">
       {/* 1. Header with Stats & Animation */}
@@ -404,6 +742,7 @@ export default function AllOrders({
       </div>
 
       {error && <AlertToast type="error" message={error} />}
+      {waToast && <AlertToast type={waToast.type} message={waToast.message} />}
 
       {/* Toolbar */}
       <div className="bg-slate-50 p-4 rounded-lg border border-slate-100 flex flex-wrap gap-4 items-center justify-between">
@@ -529,16 +868,19 @@ export default function AllOrders({
           {selectedOrderList.length > 0 && (
             <div className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-3 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-sm font-semibold text-slate-700">
-                {selectedOrderList.length} order{selectedOrderList.length === 1 ? "" : "s"} selected
+                {selectedOrderList.length} order
+                {selectedOrderList.length === 1 ? "" : "s"} selected (
+                {selectedWhatsappRecipients.length} unique WhatsApp number
+                {selectedWhatsappRecipients.length === 1 ? "" : "s"})
               </p>
               <div className="flex flex-wrap justify-end gap-2">
                 <button
                   type="button"
-                  onClick={handleBulkWhatsApp}
-                  disabled={!selectedWhatsappNumbers.length}
+                  onClick={handleOpenWhatsappModal}
+                  disabled={!selectedWhatsappRecipients.length || waSending}
                   className="inline-flex items-center gap-2 rounded-md bg-emerald-700 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  <FaWhatsapp aria-hidden="true" /> Sent to WhatsApp
+                  <FaWhatsapp aria-hidden="true" /> Send to WhatsApp
                 </button>
                 <button
                   type="button"
@@ -546,22 +888,12 @@ export default function AllOrders({
                   disabled={!selectedEmails.length}
                   className="inline-flex items-center gap-2 rounded-md border border-slate-300 bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
                 >
-                  <FaEnvelope aria-hidden="true" /> Sent to Email
+                  <FaEnvelope aria-hidden="true" /> Send to Email
                 </button>
-                {whatsappQueue.length > 1 && (
-                  <button
-                    type="button"
-                    onClick={handleNextWhatsapp}
-                    className="rounded-md border border-emerald-700 px-3 py-2 text-sm font-semibold text-emerald-800 hover:bg-emerald-50"
-                  >
-                    {whatsappQueueIndex < whatsappQueue.length - 1
-                      ? `Open next WhatsApp (${whatsappQueueIndex + 2}/${whatsappQueue.length})`
-                      : "Finish WhatsApp list"}
-                  </button>
-                )}
               </div>
             </div>
           )}
+
           <EatpurTable
             columns={columns}
             data={formattedData}
@@ -605,6 +937,311 @@ export default function AllOrders({
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Direct WhatsApp Template Picker Modal */}
+      {isWhatsappModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="w-full max-w-2xl rounded-xl bg-white shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
+              <div>
+                <h3 className="text-lg font-semibold text-slate-900 flex items-center gap-2">
+                  <FaWhatsapp className="text-emerald-700" />
+                  Select Template & Send
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Sending directly to {selectedWhatsappRecipients.length} unique
+                  recipient{selectedWhatsappRecipients.length === 1 ? "" : "s"}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={waSending}
+                onClick={() => setIsWhatsappModalOpen(false)}
+                className="text-slate-400 hover:text-slate-700 disabled:opacity-40"
+                aria-label="Close modal"
+              >
+                <FaTimes />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              {waError && (
+                <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                  {waError}
+                </div>
+              )}
+
+              {/* Saved Templates List */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                    Saved Templates ({savedTemplates.length})
+                  </h4>
+                  <button
+                    type="button"
+                    disabled={templatesLoading || waSending}
+                    onClick={fetchSavedTemplates}
+                    className="text-xs font-semibold text-emerald-700 hover:text-emerald-900 disabled:opacity-40"
+                  >
+                    Refresh
+                  </button>
+                </div>
+
+                {templatesLoading ? (
+                  <div className="text-sm text-slate-500 py-4 text-center">
+                    Loading saved templates...
+                  </div>
+                ) : savedTemplates.length === 0 ? (
+                  <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4 text-center text-sm text-slate-500">
+                    No saved templates found. Create a template in{" "}
+                    <strong>Create WhatsApp Campaign</strong> first.
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-56 overflow-y-auto pr-1">
+                    {savedTemplates.map((tpl) => {
+                      const isSelected = tpl.id === selectedTemplateId;
+                      const paramCount = Array.isArray(
+                        tpl.default_template_params,
+                      )
+                        ? tpl.default_template_params.length
+                        : 0;
+                      const buttonCount = Array.isArray(tpl.default_buttons)
+                        ? tpl.default_buttons.length
+                        : 0;
+
+                      return (
+                        <div
+                          key={tpl.id}
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => {
+                            if (!waSending) {
+                              setSelectedTemplateId(tpl.id);
+                              setCopyCodeOverride("");
+                              setWaError("");
+                            }
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter" || e.key === " ") {
+                              e.preventDefault();
+                              if (!waSending) {
+                                setSelectedTemplateId(tpl.id);
+                                setCopyCodeOverride("");
+                                setWaError("");
+                              }
+                            }
+                          }}
+                          className={`cursor-pointer rounded-lg border p-3 transition-all ${
+                            isSelected
+                              ? "border-emerald-700 bg-emerald-50/70 ring-1 ring-emerald-700"
+                              : "border-slate-200 bg-white hover:border-slate-400"
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="text-sm font-semibold font-mono text-slate-900 truncate flex items-center gap-1.5">
+                                {isSelected && (
+                                  <FaCheckCircle className="text-emerald-700 shrink-0 text-xs" />
+                                )}
+                                {tpl.template_name}
+                              </p>
+                              <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                                {tpl.campaign_name
+                                  ? `Campaign: ${tpl.campaign_name}`
+                                  : `Campaign: ${tpl.template_name}`}
+                              </p>
+                            </div>
+                            <span
+                              className={`shrink-0 text-[10px] font-bold uppercase px-2 py-0.5 rounded border ${getStatusBadgeClasses(
+                                tpl.status,
+                              )}`}
+                            >
+                              {tpl.status || "PENDING"}
+                            </span>
+                          </div>
+
+                          <p className="text-[11px] text-slate-600 line-clamp-2 mt-2">
+                            {tpl.template_format}
+                          </p>
+
+                          <div className="flex flex-wrap gap-1.5 mt-2">
+                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
+                              {tpl.template_category}
+                            </span>
+                            <span className="text-[10px] px-2 py-0.5 rounded bg-slate-100 text-slate-600">
+                              {tpl.template_type}
+                            </span>
+                            <span className="text-[10px] px-2 py-0.5 rounded bg-slate-100 text-slate-600">
+                              {paramCount} params
+                            </span>
+                            {buttonCount > 0 && (
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700">
+                                {buttonCount} button
+                                {buttonCount === 1 ? "" : "s"}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* Selected Template Warnings and Preview */}
+              {selectedTemplate && (
+                <div className="space-y-3 border-t border-slate-100 pt-4">
+                  {selectedTemplate.status === "PENDING" && (
+                    <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                      This template is currently marked <strong>PENDING</strong>.
+                      Delivery generally succeeds only after approval on
+                      Combirds and attachment to a Live API Campaign.
+                    </div>
+                  )}
+
+                  {selectedTemplate.status === "REJECTED" && (
+                    <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                      This template is marked <strong>REJECTED</strong>. Sending
+                      via Combirds is likely to fail.
+                    </div>
+                  )}
+
+                  {isLocalImageUrl && (
+                    <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
+                      Warning: The attached image URL points to localhost. Meta
+                      and Combirds servers usually cannot download local images
+                      — use a publicly accessible HTTPS server for real
+                      delivery.
+                    </div>
+                  )}
+
+                  {selectedCopyCodeButtons.length > 0 && (
+                    <div className="rounded-lg border border-slate-200 bg-white p-3">
+                      <label
+                        htmlFor="whatsapp-copy-code"
+                        className="mb-1 block text-xs font-semibold text-slate-700"
+                      >
+                        Copy Code coupon code
+                        {hasMissingCouponCode ? " *" : " (optional override)"}
+                      </label>
+                      <input
+                        id="whatsapp-copy-code"
+                        type="text"
+                        value={copyCodeOverride}
+                        onChange={(event) => {
+                          setCopyCodeOverride(event.target.value);
+                          setWaError("");
+                        }}
+                        disabled={waSending}
+                        placeholder={
+                          hasMissingCouponCode
+                            ? "Enter the coupon code to send"
+                            : "Leave blank to use the saved coupon code"
+                        }
+                        className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-700/10 disabled:opacity-60"
+                      />
+                      <p className="mt-1 text-[11px] text-slate-500">
+                        {hasMissingCouponCode
+                          ? "Required because the saved button has no coupon_code value."
+                          : "An entered code overrides the saved value. Supports {name}, {order_id}, and {amount}."}
+                      </p>
+                    </div>
+                  )}
+
+                  {renderedPreview && (
+                    <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3 space-y-1.5">
+                      <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-800">
+                        Preview (for {firstRecipient?.user_name || "Customer"})
+                      </p>
+                      {selectedTemplate.image_url && (
+                        <img
+                          src={selectedTemplate.image_url}
+                          alt="Template header"
+                          className="h-28 w-auto rounded border border-emerald-200 object-cover"
+                        />
+                      )}
+                      <p className="text-xs text-slate-800 whitespace-pre-line">
+                        {renderedPreview}
+                      </p>
+                      {selectedTemplate.template_footer && (
+                        <p className="text-[10px] text-slate-500">
+                          {selectedTemplate.template_footer}
+                        </p>
+                      )}
+                      {previewButtons.length > 0 && (
+                        <div className="space-y-1 border-t border-emerald-200/70 pt-2">
+                          {previewButtons.map((btn, idx) => (
+                            <div
+                              key={idx}
+                              className="rounded-md bg-white px-2.5 py-1.5 text-center text-xs font-semibold text-emerald-800 border border-emerald-200/70"
+                            >
+                              {getButtonPreviewLabel(btn)}
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Progress and Results */}
+              {waSending && (
+                <div className="rounded-md bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
+                  Sending {waProgress.current} / {waProgress.total}...
+                </div>
+              )}
+
+              {waResults.length > 0 && (
+                <div className="rounded-md border border-slate-200 bg-slate-50 p-3 max-h-40 overflow-y-auto space-y-1.5">
+                  {waResults.map((item) => (
+                    <div
+                      key={item.destination}
+                      className="flex items-start justify-between gap-2 text-xs"
+                    >
+                      <span className="font-medium text-slate-700">
+                        {item.name} ({item.destination})
+                      </span>
+                      <span
+                        className={`text-right ${
+                          item.ok ? "text-emerald-700" : "text-red-600"
+                        }`}
+                      >
+                        {item.message}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Footer Actions */}
+              <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+                <button
+                  type="button"
+                  disabled={waSending}
+                  onClick={() => setIsWhatsappModalOpen(false)}
+                  className="rounded-md border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSendBulkWhatsApp}
+                  disabled={waSending || !selectedTemplate}
+                  className="inline-flex items-center gap-2 rounded-md bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-50"
+                >
+                  <FaWhatsapp />
+                  {waSending
+                    ? "Sending..."
+                    : `Send to ${selectedWhatsappRecipients.length} Recipient${
+                        selectedWhatsappRecipients.length === 1 ? "" : "s"
+                      }`}
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
