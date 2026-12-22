@@ -159,24 +159,51 @@ export const getAdminAnnouncementList = () => {
 export const getAnnouncementList = () => {
   return apiFetch("/shop/announcements/", { method: "GET" });
 }
-// Send WhatsApp Campaign Message
-export const sendWhatsappMessage = (data) => {
-  return apiFetch("/messaging/whatsapp-send-message/", {
+
+
+export const sendWhatsappMessage = (payload) => {
+  return apiFetch("/whatsapp-send-message/", {
     method: "POST",
-    body: JSON.stringify(data),
+    body: JSON.stringify(payload),
   });
 };
-
-// Get All Sent WhatsApp Campaigns
-export const getWhatsappMessageList = () => {
-  return apiFetch("/messaging/whatsapp-send-message/", {
-    method: "GET",
-  });
-};
-
-// Resend Existing WhatsApp Campaign
 export const resendWhatsappMessage = (id) => {
-  return apiFetch(`/messaging/whatsapp-send-message/${id}/resend/`, {
+  return apiFetch(`/whatsapp-send-message/${id}/resend/`, {
     method: "POST",
+  });
+};
+export const getWhatsappTemplates = () => {
+  return apiFetch("/whatsapp-templates/", { method: "GET" });
+};
+
+export const createWhatsappTemplate = (formData) => {
+  return apiFetch("/whatsapp-templates/", {
+    method: "POST",
+    body: formData,
+  });
+};
+
+export const updateWhatsappTemplate = (id, formData) => {
+  return apiFetch(`/whatsapp-templates/${id}/`, {
+    method: "PATCH",
+    body: formData,
+  });
+};
+
+export const deleteWhatsappTemplate = (id) => {
+  return apiFetch(`/whatsapp-templates/${id}/`, {
+    method: "DELETE",
+  });
+};
+
+
+export const getAdminDashboard = (days = 30, chartRange = "this_month") => {
+  const params = new URLSearchParams({
+    days: String(days),
+    chart_range: chartRange,
+  });
+
+  return apiFetch(`/admin-dashboard/admin/dashboard/?${params.toString()}`, {
+    method: "GET",
   });
 };

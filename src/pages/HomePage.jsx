@@ -48,6 +48,36 @@ import PageMeta from "../components/PageMeta";
 
 const Chatbot = lazy(() => import("../components/Chatbot"));
 
+const BESTSELLER_IMAGE_OVERRIDES = {
+  "MIL-READ-LPAORF":
+    "https://eatpur.in/media/products/media/2026/12/All_in_1_RHoN5Al.webp?v=20261217",
+  "MIL-READ-2KGNVO":
+    "https://eatpur.in/media/products/media/2026/12/NPCM.webp?v=20261217",
+  "MIL-READ-4T17DG":
+    "https://eatpur.in/media/products/media/2026/12/NPCF.webp?v=20261217",
+};
+
+const getBestsellerImageOverride = (product) => {
+  const pidOverride = BESTSELLER_IMAGE_OVERRIDES[product?.pid];
+  if (pidOverride) return pidOverride;
+
+  const name = String(product?.name || "").toLowerCase();
+  if (
+    name.includes("dhamaka") ||
+    name.includes("5 in one") ||
+    name.includes("all in 1")
+  ) {
+    return "https://eatpur.in/media/products/media/2026/12/All_in_1_RHoN5Al.webp?v=20261217";
+  }
+  if (name.includes("maha family")) {
+    return "https://eatpur.in/media/products/media/2026/12/NPCF.webp?v=20261217";
+  }
+  if (name.includes("family pack")) {
+    return "https://eatpur.in/media/products/media/2026/12/NPCM.webp?v=20261217";
+  }
+  return null;
+};
+
 export default function HomePage() {
   const { dispatch } = useCart();
 
@@ -354,48 +384,6 @@ export default function HomePage() {
             })),
           );
           setTrendingProducts(flatProducts);
-
-          /*
-          // Shailendra Merger: Entries for rating
-          const ratingEntries = await Promise.all(
-            flatProducts.map(async (product) => {
-              const catalogRating =
-                product.average_rating ??
-                product.avg_rating ??
-                product.rating_average ??
-                product.rating;
-              if (catalogRating != null) return null;
-
-              try {
-                const response = await getProductComments(product.pid);
-                const ratings = (Array.isArray(response) ? response : [])
-                  .map((review) => Number(review.rating))
-                  .filter(
-                    (rating) =>
-                      Number.isFinite(rating) && rating >= 1 && rating <= 5,
-                  );
-                if (ratings.length === 0) return null;
-
-                return [
-                  product.pid,
-                  {
-                    average:
-                      ratings.reduce((sum, rating) => sum + rating, 0) /
-                      ratings.length,
-                    count: ratings.length,
-                  },
-                ];
-              } catch (error) {
-                console.error(
-                  `Failed to load rating for ${product.pid}`,
-                  error,
-                );
-                return null;
-              }
-            }),
-          );
-          setProductRatings(Object.fromEntries(ratingEntries.filter(Boolean)));
-          */
         }
 
         // 4. Map Featured Banners for Hero Carousel
@@ -433,6 +421,70 @@ export default function HomePage() {
     };
     fetchHomeAnalytics();
   }, []);
+
+  // Load public review ratings for bestseller cards, matching the products page.
+  useEffect(() => {
+    if (trendingProducts.length === 0) return;
+
+    let isCurrent = true;
+    const productsWithoutRating = trendingProducts.filter(
+      (product) =>
+        product.average_rating == null &&
+        product.avg_rating == null &&
+        product.rating_average == null &&
+        product.rating == null,
+    );
+
+    const loadProductRatings = async () => {
+      const ratingEntries = await Promise.all(
+        productsWithoutRating.map(async (product) => {
+          try {
+            const response = await getProductComments(product.pid);
+            const reviews = Array.isArray(response)
+              ? response
+              : Array.isArray(response?.results)
+                ? response.results
+                : Array.isArray(response?.data)
+                  ? response.data
+                  : [];
+            const ratings = reviews
+              .map((review) => Number(review.rating))
+              .filter(
+                (rating) =>
+                  Number.isFinite(rating) && rating >= 1 && rating <= 5,
+              );
+
+            if (ratings.length === 0) return null;
+
+            return [
+              product.pid,
+              {
+                average:
+                  ratings.reduce((sum, rating) => sum + rating, 0) /
+                  ratings.length,
+                count: ratings.length,
+              },
+            ];
+          } catch (error) {
+            console.error(`Failed to load rating for ${product.pid}`, error);
+            return null;
+          }
+        }),
+      );
+
+      if (isCurrent) {
+        setProductRatings((previous) => ({
+          ...previous,
+          ...Object.fromEntries(ratingEntries.filter(Boolean)),
+        }));
+      }
+    };
+
+    loadProductRatings();
+    return () => {
+      isCurrent = false;
+    };
+  }, [trendingProducts]);
 
   // Shailendra Merger: loading reviews and creating comments per product
   useEffect(() => {
@@ -907,7 +959,15 @@ export default function HomePage() {
                   aria-hidden={loopIndex === 1 ? "true" : "false"}
                 >
                   {trendingProducts.map((product) => {
-                    const fallbackImage = "/home/prod-carousel/MultiFlour.jpeg";
+                    const fallbackImage =
+                      "https://eatpur.in/media/products/media/2026/12/All_in_1_RHoN5Al.webp?v=20261217";
+                    const coverImage = Array.isArray(product.cover_image)
+                      ? product.cover_image.find(Boolean)
+                      : product.cover_image;
+                    const coverImageUrl =
+                      typeof coverImage === "string"
+                        ? coverImage
+                        : coverImage?.image;
                     const mediaItems = Array.isArray(product.media)
                       ? product.media
                       : product.media
@@ -918,10 +978,10 @@ export default function HomePage() {
                         typeof media === "string" ? media : media?.image,
                       )
                       .find(Boolean);
-                    const coverImage = Array.isArray(product.cover_image)
-                      ? product.cover_image[0]
-                      : product.cover_image;
-                    const productImage = mediaImage || coverImage;
+                    const productImage =
+                      getBestsellerImageOverride(product) ||
+                      coverImageUrl ||
+                      mediaImage;
                     const displayImg =
                       typeof productImage === "string" && productImage
                         ? resolveProductImage(productImage)

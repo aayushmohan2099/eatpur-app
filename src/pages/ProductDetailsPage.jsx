@@ -285,12 +285,32 @@ export default function ProductDetailsPage() {
     );
   }
 
+  // Normalize image URLs to strict HTTPS so Facebook/Instagram mobile WebViews
+  // do not block HTTP mixed-content or raw IP image URLs.
+  const normalizeImageUrl = (raw) => {
+    const value = typeof raw === "string" ? raw : raw?.image || raw?.url || "";
+    const trimmed = value.trim();
+    if (!trimmed) return "";
+
+    return trimmed
+      .replace(/^https?:\/\/66\.116\.207\.88(?::\d+)?/i, "https://eatpur.in")
+      .replace(/^http:\/\/(www\.)?eatpur\.in/i, "https://eatpur.in")
+      .replace(/^\/\//, "https://")
+      .replace(/^\//, "https://eatpur.in/")
+      .replace(/^http:\/\//i, "https://")
+      .replace(/\s+/g, "%20");
+  };
+
   // Product images.
-  const images = Array.isArray(product.cover_image)
+  const rawImages = Array.isArray(product.cover_image)
     ? product.cover_image
     : typeof product.cover_image === "string" && product.cover_image.trim()
       ? [product.cover_image]
-      : [];
+      : Array.isArray(product.media)
+        ? product.media
+        : [];
+
+  const images = rawImages.map(normalizeImageUrl).filter(Boolean);
 
   const productUrl = `https://eatpur.in/products/${product.id}`;
   const productPrice = Number(product.discounted_price);
@@ -300,15 +320,7 @@ export default function ProductDetailsPage() {
     name: product.name,
     description: product.description || undefined,
     sku: product.pid || String(product.id),
-    image: images
-      .filter((image) => typeof image === "string" && image.trim())
-      .map((image) =>
-        image.startsWith("http://eatpur.in/")
-          ? image.replace(/^http:/, "https:")
-          : image.startsWith("/")
-            ? `https://eatpur.in${image}`
-            : image,
-      ),
+    image: images,
     brand: {
       "@type": "Brand",
       name: "EatPur Naturals",
@@ -336,9 +348,9 @@ export default function ProductDetailsPage() {
   const tabs = ["nutrition", "ingredients", "instructions to cook", "reviews"];
 
   // Product details content.
- const detailsContent = (
-  <>
-    <style>{`
+  const detailsContent = (
+    <>
+      <style>{`
       /* LARGE DESKTOP */
       @media (min-width: 1400px) {
         .product-details-grid {
@@ -572,16 +584,14 @@ export default function ProductDetailsPage() {
 
       {/* Main Two Column Layout */}
       <div
-  className={`product-details-grid grid grid-cols-1 md:grid-cols-2 gap-0 ${
-    isModal ? "h-full min-h-0" : ""
-  }`}
->
+        className={`product-details-grid grid grid-cols-1 md:grid-cols-2 gap-0 ${
+          isModal ? "h-full min-h-0" : ""
+        }`}
+      >
         {/* LEFT: Product Image Gallery */}
-       <div
-  className={`product-gallery bg-eatpur-green-dark p-2 ${
-            isModal
-              ? "h-full min-h-0 flex flex-col"
-              : "p-4 sm:p-6 md:p-8"
+        <div
+          className={`product-gallery bg-eatpur-green-dark p-2 ${
+            isModal ? "h-full min-h-0 flex flex-col" : "p-4 sm:p-6 md:p-8"
           }`}
         >
           <div
@@ -595,7 +605,11 @@ export default function ProductDetailsPage() {
               <img
                 src={images[activeImage] || images[0]}
                 alt={product.name}
-                className="w-full h-full object-contain p-3 sm:p-5"
+                loading="eager"
+                decoding="sync"
+                fetchPriority="high"
+                referrerPolicy="no-referrer"
+                className="block max-w-full max-h-full w-full h-full object-contain p-3 sm:p-5"
               />
             ) : (
               <p className="text-eatpur-text-light italic">
@@ -620,31 +634,33 @@ export default function ProductDetailsPage() {
                   <img
                     src={image}
                     alt={`${product.name} ${index + 1}`}
-                    className="w-full h-full object-contain"
+                    loading="eager"
+                    referrerPolicy="no-referrer"
+                    className="block w-full h-full object-contain"
                   />
                 </button>
               ))}
             </div>
           )}
         </div>
-         {/* MOBILE: Add To Cart - Immediately Below Image */}
-<div className="mobile-cart-section">
-  <CartButton
-    onClick={() => {
-      trackAddToCart(product);
-      dispatch({
-        type: "ADD_ITEM",
-        payload: product,
-      });
-    }}
-    onAnimationComplete={() => {
-      dispatch({ type: "OPEN_CART" });
-    }}
-  />
-</div>
+        {/* MOBILE: Add To Cart - Immediately Below Image */}
+        <div className="mobile-cart-section">
+          <CartButton
+            onClick={() => {
+              trackAddToCart(product);
+              dispatch({
+                type: "ADD_ITEM",
+                payload: product,
+              });
+            }}
+            onAnimationComplete={() => {
+              dispatch({ type: "OPEN_CART" });
+            }}
+          />
+        </div>
         {/* RIGHT: Product Information */}
         <div
-  className={`product-info-section p-5 sm:p-6 lg:p-8 flex flex-col bg-white ${
+          className={`product-info-section p-5 sm:p-6 lg:p-8 flex flex-col bg-white ${
             isModal ? "h-full min-h-0 overflow-hidden" : ""
           }`}
         >
@@ -653,266 +669,269 @@ export default function ProductDetailsPage() {
               isModal ? "min-h-0 flex-1 overflow-y-auto overscroll-contain" : ""
             }
           >
-          {/* Tabs at the top */}
-          <div className="flex flex-wrap items-center gap-2 mb-5 pr-8">
-            {tabs.map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                onClick={() => setActiveTab(tab)}
-                className={`px-3 py-2 rounded-lg text-[10px] sm:text-xs font-bold uppercase tracking-wider transition-colors ${
-                  activeTab === tab
-                    ? "bg-eatpur-green-dark text-white shadow-sm"
-                    : "bg-slate-100 text-eatpur-text hover:bg-slate-200"
-                }`}
-              >
-                {tab}
-              </button>
-            ))}
-          </div>
+            {/* Tabs at the top */}
+            <div className="flex flex-wrap items-center gap-2 mb-5 pr-8">
+              {tabs.map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  onClick={() => setActiveTab(tab)}
+                  className={`px-3 py-2 rounded-lg text-[10px] sm:text-xs font-bold uppercase tracking-wider transition-colors ${
+                    activeTab === tab
+                      ? "bg-eatpur-green-dark text-white shadow-sm"
+                      : "bg-slate-100 text-eatpur-text hover:bg-slate-200"
+                  }`}
+                >
+                  {tab}
+                </button>
+              ))}
+            </div>
 
-          {/* Product Category and Trending */}
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-            {product.category_name ? (
-              <span className="bg-eatpur-green-light/20 text-eatpur-green-dark px-3 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wider">
-                {product.category_name}
-              </span>
-            ) : (
-              <span />
-            )}
-
-            {product.is_trending && (
-              <span className="bg-eatpur-gold-light/30 text-eatpur-gold-dark px-3 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wider">
-                Trending
-              </span>
-            )}
-          </div>
-
-          {/* Product Name */}
-          <h1 className="text-3xl md:text-4xl font-serif font-bold leading-tight text-eatpur-dark">
-            {product.name}
-          </h1>
-
-          <p className="text-xs font-mono text-eatpur-text-light mt-2 mb-6">
-            PID: {product.pid}
-          </p>
-
-          {/* Price */}
-          <div className="flex flex-wrap items-center gap-4 border-b border-eatpur-gray-light pb-6 mb-6">
-            <span className="text-4xl font-bold text-eatpur-dark">
-              ₹{product.discounted_price}
-            </span>
-
-            {Number(product.fixed_price) > Number(product.discounted_price) && (
-              <div>
-                <span className="relative text-lg text-eatpur-text-light">
-                  ₹{product.fixed_price}
-                  <span className="absolute left-0 top-1/2 w-full h-px bg-rose-500 -rotate-12" />
+            {/* Product Category and Trending */}
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+              {product.category_name ? (
+                <span className="bg-eatpur-green-light/20 text-eatpur-green-dark px-3 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wider">
+                  {product.category_name}
                 </span>
+              ) : (
+                <span />
+              )}
 
-                <p className="text-xs font-bold text-rose-600">
-                  Save {product.discount_percentage}%
-                </p>
-              </div>
-            )}
-          </div>
+              {product.is_trending && (
+                <span className="bg-eatpur-gold-light/30 text-eatpur-gold-dark px-3 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wider">
+                  Trending
+                </span>
+              )}
+            </div>
 
-          {/* Tab Content */}
-          <div className="min-h-[220px]">
-            {/* Nutrition */}
-            {activeTab === "nutrition" && (
-              <div>
-                <p className="text-sm md:text-base text-eatpur-text leading-relaxed mb-6 whitespace-pre-line">
-                  {product.description || ""}
-                </p>
+            {/* Product Name */}
+            <h1 className="text-3xl md:text-4xl font-serif font-bold leading-tight text-eatpur-dark">
+              {product.name}
+            </h1>
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
-                  {[
-                    ["Protein", `${product.protein || 0}g`],
-                    ["Carbs", `${product.carbohydrates || 0}g`],
-                    ["Fibre", `${product.fibre || 0}g`],
-                    ["Calories", product.calories || 0],
-                  ].map(([label, value]) => (
-                    <div
-                      key={label}
-                      className="p-3 sm:p-4 text-center rounded-xl bg-[#FAFCFA] border border-eatpur-gray-light shadow-sm"
-                    >
-                      <p className="text-[10px] uppercase font-bold text-eatpur-text-light mb-2">
-                        {label}
-                      </p>
+            <p className="text-xs font-mono text-eatpur-text-light mt-2 mb-6">
+              PID: {product.pid}
+            </p>
 
-                      <p className="text-base sm:text-lg font-bold font-mono">
-                        {value}
-                      </p>
-                    </div>
-                  ))}
+            {/* Price */}
+            <div className="flex flex-wrap items-center gap-4 border-b border-eatpur-gray-light pb-6 mb-6">
+              <span className="text-4xl font-bold text-eatpur-dark">
+                ₹{product.discounted_price}
+              </span>
+
+              {Number(product.fixed_price) >
+                Number(product.discounted_price) && (
+                <div>
+                  <span className="relative text-lg text-eatpur-text-light">
+                    ₹{product.fixed_price}
+                    <span className="absolute left-0 top-1/2 w-full h-px bg-rose-500 -rotate-12" />
+                  </span>
+
+                  <p className="text-xs font-bold text-rose-600">
+                    Save {product.discount_percentage}%
+                  </p>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
 
-            {/* Ingredients */}
-            {activeTab === "ingredients" && (
-              <div className="p-5 rounded-2xl bg-[#FAFCFA] border border-eatpur-gray-light text-sm text-eatpur-text leading-relaxed whitespace-pre-line">
-                {product.ingredients ||
-                  "100% natural ingredients without artificial additives or preservatives."}
-              </div>
-            )}
+            {/* Tab Content */}
+            <div className="min-h-[220px]">
+              {/* Nutrition */}
+              {activeTab === "nutrition" && (
+                <div>
+                  <p className="text-sm md:text-base text-eatpur-text leading-relaxed mb-6 whitespace-pre-line">
+                    {product.description || ""}
+                  </p>
 
-            {/* Cooking Instructions */}
-            {activeTab === "instructions to cook" && (
-              <div className="p-5 rounded-2xl bg-[#FAFCFA] border border-eatpur-gray-light text-sm text-eatpur-text leading-relaxed whitespace-pre-line">
-                {product.instructions ||
-                  product.how_to_use ||
-                  product.cooking_instructions ||
-                  "Please follow the instructions on the product pack."}
-              </div>
-            )}
-
-            {/* Reviews */}
-            {activeTab === "reviews" && (
-              <div className="flex flex-col gap-4">
-                <div className="max-h-[280px] overflow-y-auto space-y-3 pr-1">
-                  {loadingReviews ? (
-                    <p className="text-sm text-center text-eatpur-text-light">
-                      Loading reviews...
-                    </p>
-                  ) : reviews.length === 0 ? (
-                    <p className="text-sm text-center text-eatpur-text-light py-5">
-                      No reviews yet. Be the first to review!
-                    </p>
-                  ) : (
-                    reviews.map((review) => (
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+                    {[
+                      ["Protein", `${product.protein || 0}g`],
+                      ["Carbs", `${product.carbohydrates || 0}g`],
+                      ["Fibre", `${product.fibre || 0}g`],
+                      ["Calories", product.calories || 0],
+                    ].map(([label, value]) => (
                       <div
-                        key={review.id}
-                        className="p-4 rounded-xl bg-slate-50 border border-slate-100"
+                        key={label}
+                        className="p-3 sm:p-4 text-center rounded-xl bg-[#FAFCFA] border border-eatpur-gray-light shadow-sm"
                       >
-                        <div className="flex items-center justify-between gap-3 mb-2">
-                          <div className="flex items-center gap-2">
-                            {review.avatar ? (
-                              <img
-                                src={review.avatar}
-                                alt={review.username || "Reviewer"}
-                                className="w-7 h-7 rounded-full object-cover"
-                              />
-                            ) : (
-                              <div className="w-7 h-7 rounded-full bg-eatpur-green-dark text-white flex items-center justify-center text-xs font-bold">
-                                {review.username?.charAt(0) || "U"}
-                              </div>
-                            )}
+                        <p className="text-[10px] uppercase font-bold text-eatpur-text-light mb-2">
+                          {label}
+                        </p>
 
-                            <span className="font-bold text-sm">
-                              {review.username || "User"}
+                        <p className="text-base sm:text-lg font-bold font-mono">
+                          {value}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Ingredients */}
+              {activeTab === "ingredients" && (
+                <div className="p-5 rounded-2xl bg-[#FAFCFA] border border-eatpur-gray-light text-sm text-eatpur-text leading-relaxed whitespace-pre-line">
+                  {product.ingredients ||
+                    "100% natural ingredients without artificial additives or preservatives."}
+                </div>
+              )}
+
+              {/* Cooking Instructions */}
+              {activeTab === "instructions to cook" && (
+                <div className="p-5 rounded-2xl bg-[#FAFCFA] border border-eatpur-gray-light text-sm text-eatpur-text leading-relaxed whitespace-pre-line">
+                  {product.instructions ||
+                    product.how_to_use ||
+                    product.cooking_instructions ||
+                    "Please follow the instructions on the product pack."}
+                </div>
+              )}
+
+              {/* Reviews */}
+              {activeTab === "reviews" && (
+                <div className="flex flex-col gap-4">
+                  <div className="max-h-[280px] overflow-y-auto space-y-3 pr-1">
+                    {loadingReviews ? (
+                      <p className="text-sm text-center text-eatpur-text-light">
+                        Loading reviews...
+                      </p>
+                    ) : reviews.length === 0 ? (
+                      <p className="text-sm text-center text-eatpur-text-light py-5">
+                        No reviews yet. Be the first to review!
+                      </p>
+                    ) : (
+                      reviews.map((review) => (
+                        <div
+                          key={review.id}
+                          className="p-4 rounded-xl bg-slate-50 border border-slate-100"
+                        >
+                          <div className="flex items-center justify-between gap-3 mb-2">
+                            <div className="flex items-center gap-2">
+                              {review.avatar ? (
+                                <img
+                                  src={normalizeImageUrl(review.avatar)}
+                                  alt={review.username || "Reviewer"}
+                                  referrerPolicy="no-referrer"
+                                  className="w-7 h-7 rounded-full object-cover"
+                                />
+                              ) : (
+                                <div className="w-7 h-7 rounded-full bg-eatpur-green-dark text-white flex items-center justify-center text-xs font-bold">
+                                  {review.username?.charAt(0) || "U"}
+                                </div>
+                              )}
+
+                              <span className="font-bold text-sm">
+                                {review.username || "User"}
+                              </span>
+                            </div>
+
+                            <span className="text-xs font-bold text-eatpur-gold-dark flex items-center gap-1">
+                              <FaStar />
+                              {review.rating}/5
                             </span>
                           </div>
 
-                          <span className="text-xs font-bold text-eatpur-gold-dark flex items-center gap-1">
-                            <FaStar />
-                            {review.rating}/5
-                          </span>
+                          <p className="text-sm text-eatpur-text">
+                            {review.content}
+                          </p>
+
+                          {review.attached_images?.length > 0 && (
+                            <div className="flex gap-2 mt-3">
+                              {review.attached_images.map((image) => (
+                                <img
+                                  key={image.id}
+                                  src={normalizeImageUrl(image.image)}
+                                  alt="Review attachment"
+                                  referrerPolicy="no-referrer"
+                                  className="w-16 h-16 object-cover rounded-lg"
+                                />
+                              ))}
+                            </div>
+                          )}
                         </div>
-
-                        <p className="text-sm text-eatpur-text">
-                          {review.content}
-                        </p>
-
-                        {review.attached_images?.length > 0 && (
-                          <div className="flex gap-2 mt-3">
-                            {review.attached_images.map((image) => (
-                              <img
-                                key={image.id}
-                                src={image.image}
-                                alt="Review attachment"
-                                className="w-16 h-16 object-cover rounded-lg"
-                              />
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    ))
-                  )}
-                </div>
-
-                {/* Add Review Form */}
-                <form
-                  onSubmit={handleReviewSubmit}
-                  className="p-4 rounded-xl border-2 border-eatpur-green-light/30 flex flex-col gap-3"
-                >
-                  <h3 className="text-xs font-bold uppercase tracking-wider">
-                    Write a Review
-                  </h3>
-
-                  <div className="flex items-center gap-2">
-                    {[1, 2, 3, 4, 5].map((star) => (
-                      <button
-                        key={star}
-                        type="button"
-                        onClick={() =>
-                          setReviewForm((previous) => ({
-                            ...previous,
-                            rating: star,
-                          }))
-                        }
-                        className="transition-transform hover:scale-110"
-                      >
-                        <FaStar
-                          size={21}
-                          className={
-                            star <= reviewForm.rating
-                              ? "text-yellow-400"
-                              : "text-slate-300"
-                          }
-                        />
-                      </button>
-                    ))}
-
-                    <span className="text-xs font-bold">
-                      {reviewForm.rating
-                        ? `${reviewForm.rating}/5`
-                        : "Select Rating"}
-                    </span>
+                      ))
+                    )}
                   </div>
 
-                  <textarea
-                    required
-                    rows={3}
-                    value={reviewForm.content}
-                    onChange={(e) =>
-                      setReviewForm((previous) => ({
-                        ...previous,
-                        content: e.target.value,
-                      }))
-                    }
-                    placeholder="Share your experience..."
-                    className="w-full p-3 rounded-lg border border-slate-200 bg-slate-50 text-sm outline-none focus:border-eatpur-green-dark resize-none"
-                  />
-
-                  <input
-                    type="file"
-                    multiple
-                    accept="image/*"
-                    onChange={handleImageChange}
-                    className="text-xs"
-                  />
-
-                  <button
-                    type="submit"
-                    disabled={submittingReview}
-                    className="self-end px-5 py-2 rounded-full bg-eatpur-green-dark text-white text-xs font-bold uppercase disabled:opacity-50"
+                  {/* Add Review Form */}
+                  <form
+                    onSubmit={handleReviewSubmit}
+                    className="p-4 rounded-xl border-2 border-eatpur-green-light/30 flex flex-col gap-3"
                   >
-                    {submittingReview ? "Posting..." : "Post Review"}
-                  </button>
-                </form>
-              </div>
-            )}
-          </div>
+                    <h3 className="text-xs font-bold uppercase tracking-wider">
+                      Write a Review
+                    </h3>
+
+                    <div className="flex items-center gap-2">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <button
+                          key={star}
+                          type="button"
+                          onClick={() =>
+                            setReviewForm((previous) => ({
+                              ...previous,
+                              rating: star,
+                            }))
+                          }
+                          className="transition-transform hover:scale-110"
+                        >
+                          <FaStar
+                            size={21}
+                            className={
+                              star <= reviewForm.rating
+                                ? "text-yellow-400"
+                                : "text-slate-300"
+                            }
+                          />
+                        </button>
+                      ))}
+
+                      <span className="text-xs font-bold">
+                        {reviewForm.rating
+                          ? `${reviewForm.rating}/5`
+                          : "Select Rating"}
+                      </span>
+                    </div>
+
+                    <textarea
+                      required
+                      rows={3}
+                      value={reviewForm.content}
+                      onChange={(e) =>
+                        setReviewForm((previous) => ({
+                          ...previous,
+                          content: e.target.value,
+                        }))
+                      }
+                      placeholder="Share your experience..."
+                      className="w-full p-3 rounded-lg border border-slate-200 bg-slate-50 text-sm outline-none focus:border-eatpur-green-dark resize-none"
+                    />
+
+                    <input
+                      type="file"
+                      multiple
+                      accept="image/*"
+                      onChange={handleImageChange}
+                      className="text-xs"
+                    />
+
+                    <button
+                      type="submit"
+                      disabled={submittingReview}
+                      className="self-end px-5 py-2 rounded-full bg-eatpur-green-dark text-white text-xs font-bold uppercase disabled:opacity-50"
+                    >
+                      {submittingReview ? "Posting..." : "Post Review"}
+                    </button>
+                  </form>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Add To Cart */}
-         <div
-  className={`desktop-cart-section shrink-0 border-t border-eatpur-gray-light ${
-    isModal ? "mt-3 pt-3" : "mt-7 pt-5"
-  }`}
->
+          <div
+            className={`desktop-cart-section shrink-0 border-t border-eatpur-gray-light ${
+              isModal ? "mt-3 pt-3" : "mt-7 pt-5"
+            }`}
+          >
             <CartButton
               onClick={() => {
                 trackAddToCart(product);
@@ -957,9 +976,9 @@ export default function ProductDetailsPage() {
           </button>
 
           {/* Product Details */}
-         <div className="product-details-scroll h-full overflow-hidden">
-  {detailsContent}
-</div>
+          <div className="product-details-scroll h-full overflow-hidden">
+            {detailsContent}
+          </div>
         </div>
       </div>,
       document.body,
