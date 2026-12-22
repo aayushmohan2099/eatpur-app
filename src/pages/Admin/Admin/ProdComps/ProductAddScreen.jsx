@@ -55,6 +55,7 @@ export default function ProductAddScreen() {
   const [currentStep, setCurrentStep] = useState(1);
   const [loading, setLoading] = useState(false);
   const [categories, setCategories] = useState([]);
+  const [selectionType, setSelectionType] = useState("single");
 
   // -----------------------------------------------------------------------
   // STATE MANAGEMENT
