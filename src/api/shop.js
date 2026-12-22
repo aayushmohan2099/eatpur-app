@@ -207,3 +207,10 @@ export const getAdminDashboard = (days = 30, chartRange = "this_month") => {
     method: "GET",
   });
 };
+
+export const sendBulkSms = (payload) => {
+  return apiFetch("/sms/bulk/send/", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}

@@ -1,10 +1,270 @@
 // src/pages/Admin/Admin/Customer.jsx
 import React, { useCallback, useEffect, useState } from "react";
-import { getAdminOrders, getCustomerAddressHistory } from "../../../api/shop.js";
+import { createPortal } from "react-dom";
+import {
+  getAdminOrders,
+  getCustomerAddressHistory,
+  getWhatsappTemplates,
+  sendWhatsappMessage,
+  sendBulkSms,
+} from "../../../api/shop.js";
 import { fixMediaUrl } from "../../../utils/fixMediaUrl";
 
 import EatpurTable from "./UniComps/Table";
-import { FaEye, FaTimes, FaBoxOpen, FaSearch } from "react-icons/fa";
+import AlertToast from "./UniComps/AlertToast";
+import {
+  FaEye,
+  FaTimes,
+  FaBoxOpen,
+  FaSearch,
+  FaWhatsapp,
+  FaCheckCircle,
+  FaSms,
+} from "react-icons/fa";
+
+const MAX_BULK_SMS_RECIPIENTS = 500;
+
+const SMS_TEMPLATE = {
+  purpose: "EPN-PROMO-04",
+  body: "Exclusive for you {#alp#} ! Get {#num#}% extra OFF with code {#alp#}. Order: {#urg#}. T&C apply. - EatpurNaturlsLLP",
+  defaultVariables: ["Customer", "20", "EATPUR20", "https://eatpur.in"],
+};
+
+const normalizeWhatsappPhone = (phone = "") => {
+  const digits = String(phone).replace(/\D/g, "");
+  if (digits.length === 10) return `+91${digits}`;
+  if (digits.length === 11 && digits.startsWith("0")) {
+    return `+91${digits.slice(1)}`;
+  }
+  if (digits.length >= 11 && digits.length <= 15) return `+${digits}`;
+  return "";
+};
+
+const normalizeSmsPhone = (phone = "") => {
+  const digits = String(phone).replace(/\D/g, "");
+  if (/^[6-9]\d{9}$/.test(digits)) return `91${digits}`;
+  if (
+    digits.length === 11 &&
+    digits.startsWith("0") &&
+    /^[6-9]\d{9}$/.test(digits.slice(1))
+  ) {
+    return `91${digits.slice(1)}`;
+  }
+  if (/^[1-9]\d{7,14}$/.test(digits)) return digits;
+  return "";
+};
+
+const renderSmsPreview = (templateBody = "", variables = []) => {
+  if (!templateBody) return "";
+  let idx = 0;
+  return templateBody.replace(/\{#[a-zA-Z]+#\}/g, (match) => {
+    const val = variables[idx];
+    idx += 1;
+    return val !== undefined && String(val).trim() !== "" ? val : match;
+  });
+};
+
+const getCustomerPhoneRaw = (customer) => {
+  const direct =
+    customer?.customer_phone ||
+    customer?.phone ||
+    customer?.consignee_phone ||
+    "";
+  if (direct) return String(direct).split(",")[0].trim();
+
+  if (Array.isArray(customer?.addresses)) {
+    const found = customer.addresses.find((a) => a?.consignee_phone);
+    if (found?.consignee_phone) return String(found.consignee_phone).trim();
+  }
+  return "";
+};
+
+const getCustomerNameForPhone = (customer, phone) => {
+  const normalizedPhone = normalizeSmsPhone(phone);
+  const matchingAddress = Array.isArray(customer?.addresses)
+    ? customer.addresses.find(
+        (address) =>
+          normalizeSmsPhone(address?.consignee_phone) === normalizedPhone &&
+          String(address?.consignee_name || "").trim(),
+      )
+    : null;
+  const candidates = [
+    customer?.customer_name,
+    customer?.name,
+    matchingAddress?.consignee_name,
+    customer?.consignee_name,
+    ...(Array.isArray(customer?.addresses)
+      ? customer.addresses.map((address) => address?.consignee_name)
+      : []),
+  ];
+
+  for (const candidate of candidates) {
+    const name = String(candidate || "").trim();
+    if (!name || normalizeSmsPhone(name)) continue;
+    return name.split(/[,;]/)[0].trim() || "Customer";
+  }
+
+  return "Customer";
+};
+
+const getCustomerSelectionKey = (customer) => {
+  if (customer?.id !== undefined && customer?.id !== null && customer?.id !== "") {
+    return String(customer.id);
+  }
+  const phone = normalizeWhatsappPhone(getCustomerPhoneRaw(customer));
+  if (phone) return `phone:${phone}`;
+  const email = String(customer?.customer_email || customer?.email || "").trim().toLowerCase();
+  if (email) return `email:${email}`;
+  const name = String(customer?.customer_name || customer?.name || customer?.consignee_name || "").trim();
+  return `name:${name}`;
+};
+
+const replaceRecipientPlaceholders = (value, recipient) =>
+  String(value ?? "")
+    .replace(/[\u200B-\u200D\uFEFF]/g, "")
+    .trim()
+    .replaceAll("{name}", recipient?.user_name || "Customer")
+    .replaceAll("{order_id}", String(recipient?.order_id ?? ""))
+    .replaceAll("{amount}", String(recipient?.amount ?? ""));
+
+const resolveTemplateParams = (params, recipient) => {
+  const list = Array.isArray(params)
+    ? params
+    : String(params || "")
+        .split("\n")
+        .map((line) => line.trim())
+        .filter(Boolean);
+
+  return list
+    .map((item) => replaceRecipientPlaceholders(item, recipient))
+    .filter(Boolean);
+};
+
+const resolveTemplateButtons = (buttons, recipient, couponCodeOverride = "") => {
+  if (!Array.isArray(buttons) || buttons.length === 0) return [];
+
+  return buttons.map((btn) => {
+    const parameters = Array.isArray(btn.parameters)
+      ? btn.parameters.map((param) => ({
+          ...param,
+          ...(param.coupon_code !== undefined
+            ? {
+                coupon_code: replaceRecipientPlaceholders(
+                  param.coupon_code,
+                  recipient,
+                ),
+              }
+            : {}),
+          ...(param.text !== undefined
+            ? { text: replaceRecipientPlaceholders(param.text, recipient) }
+            : {}),
+          ...(param.payload !== undefined
+            ? {
+                payload: replaceRecipientPlaceholders(param.payload, recipient),
+              }
+            : {}),
+        }))
+      : [];
+
+    if (btn.sub_type === "copy_code") {
+      const codeIndex = parameters.findIndex(
+        (param) =>
+          param &&
+          typeof param === "object" &&
+          (param.type === "coupon_code" || "coupon_code" in param),
+      );
+      const configuredCode =
+        codeIndex >= 0 ? String(parameters[codeIndex].coupon_code || "").trim() : "";
+      const fallbackCode = replaceRecipientPlaceholders(
+        couponCodeOverride,
+        recipient,
+      );
+
+      if (codeIndex >= 0 && !configuredCode && fallbackCode) {
+        parameters[codeIndex] = {
+          ...parameters[codeIndex],
+          type: "coupon_code",
+          coupon_code: fallbackCode,
+        };
+      } else if (codeIndex < 0 && fallbackCode) {
+        parameters.push({
+          type: "coupon_code",
+          coupon_code: fallbackCode,
+        });
+      }
+    }
+
+    return { ...btn, parameters };
+  });
+};
+
+const getButtonPreviewLabel = (btn) => {
+  const firstParam = Array.isArray(btn?.parameters) ? btn.parameters[0] : {};
+  if (btn?.sub_type === "copy_code") {
+    return firstParam?.coupon_code
+      ? `Copy code: ${firstParam.coupon_code}`
+      : "Copy offer code";
+  }
+  if (btn?.sub_type === "url") {
+    return firstParam?.text
+      ? `Open link (${firstParam.text})`
+      : "Visit website";
+  }
+  return firstParam?.payload || "Quick reply";
+};
+
+const renderBodyPreview = (templateFormat, params) => {
+  if (!templateFormat) return "";
+  return templateFormat.replace(/\{\{(\d+)\}\}/g, (match, num) => {
+    const idx = Number(num) - 1;
+    return params[idx] !== undefined && params[idx] !== "" ? params[idx] : match;
+  });
+};
+
+const getFilenameFromUrl = (url = "") => {
+  try {
+    const clean = url.split("?")[0];
+    const parts = clean.split("/");
+    return parts[parts.length - 1] || "template.jpg";
+  } catch {
+    return "template.jpg";
+  }
+};
+
+const getStatusBadgeClasses = (status) => {
+  switch (status) {
+    case "APPROVED":
+      return "bg-emerald-50 text-emerald-700 border-emerald-200";
+    case "REJECTED":
+      return "bg-red-50 text-red-700 border-red-200";
+    default:
+      return "bg-amber-50 text-amber-700 border-amber-200";
+  }
+};
+
+const formatApiError = (err, fallback) => {
+  const data = err?.response?.data;
+  if (data) {
+    if (typeof data === "string") return data;
+    if (data?.combirds_response?.errorMessage) {
+      return data.combirds_response.errorMessage;
+    }
+    if (data?.combirds_response?.message) {
+      return data.combirds_response.message;
+    }
+    if (data?.detail) return data.detail;
+    if (data?.errors && typeof data.errors === "object") {
+      return Object.entries(data.errors)
+        .map(([field, messages]) => {
+          const text = Array.isArray(messages) ? messages.join(", ") : String(messages);
+          return `${field}: ${text}`;
+        })
+        .join(" | ");
+    }
+    return JSON.stringify(data);
+  }
+  return err?.message || fallback;
+};
 
 const normalizeCustomers = (response) => {
   const payload = response?.data && !Array.isArray(response.data) ? response.data : response;
@@ -267,9 +527,27 @@ function CustomerList({
   const [orderDetails, setOrderDetails] = useState([]);
   const [modalError, setModalError] = useState("");
   const [selectedCustomer, setSelectedCustomer] = useState(null);
-  
-  // NEW: State for Tabs inside Modal
-  const [activeModalTab, setActiveModalTab] = useState("paid"); 
+  const [activeModalTab, setActiveModalTab] = useState("paid");
+
+  // Selection & Direct WhatsApp API Modal State
+  const [selectedCustomers, setSelectedCustomers] = useState({});
+  const [isWhatsappModalOpen, setIsWhatsappModalOpen] = useState(false);
+  const [savedTemplates, setSavedTemplates] = useState([]);
+  const [templatesLoading, setTemplatesLoading] = useState(false);
+  const [selectedTemplateId, setSelectedTemplateId] = useState(null);
+  const [copyCodeOverride, setCopyCodeOverride] = useState("");
+  const [waError, setWaError] = useState("");
+  const [waSending, setWaSending] = useState(false);
+  const [waProgress, setWaProgress] = useState({ current: 0, total: 0 });
+  const [waResults, setWaResults] = useState([]);
+  const [toast, setToast] = useState(null);
+
+  // Bulk SMS Modal State
+  const [isSmsModalOpen, setIsSmsModalOpen] = useState(false);
+  const [smsSending, setSmsSending] = useState(false);
+  const [smsError, setSmsError] = useState("");
+  const [smsResult, setSmsResult] = useState(null);
+  const [smsProgress, setSmsProgress] = useState({ current: 0, total: 0 });
 
   const handleViewClick = async (customer) => {
     setSelectedCustomer(customer);
@@ -277,7 +555,7 @@ function CustomerList({
     setModalLoading(true);
     setModalError("");
     setOrderDetails([]);
-    setActiveModalTab("paid"); // Reset tab to 'paid' when opening modal
+    setActiveModalTab("paid");
 
     try {
       const orderIds = [
@@ -341,6 +619,331 @@ function CustomerList({
     setOrderDetails([]);
   };
 
+  // Selection Handlers
+  const handleToggleCustomerSelection = (customer, isSelected) => {
+    const key = String(customer.id);
+    setSelectedCustomers((current) => {
+      const next = { ...current };
+      if (isSelected) next[key] = customer;
+      else delete next[key];
+      return next;
+    });
+  };
+
+  const handleToggleVisibleCustomers = (visibleCustomers, isSelected) => {
+    setSelectedCustomers((current) => {
+      const next = { ...current };
+      visibleCustomers.forEach((customer) => {
+        const key = String(customer.id);
+        if (isSelected) next[key] = customer;
+        else delete next[key];
+      });
+      return next;
+    });
+  };
+
+  const selectedCustomerList = Object.values(selectedCustomers);
+
+  // Deduplicate selected WhatsApp recipients by normalized phone number
+  const selectedWhatsappRecipients = Object.values(
+    selectedCustomerList.reduce((acc, customer) => {
+      const phone = getCustomerPhoneRaw(customer);
+      const destination = normalizeWhatsappPhone(phone);
+      if (destination && !acc[destination]) {
+        const latestOrderId = Array.isArray(customer.order_ids) && customer.order_ids.length > 0
+          ? customer.order_ids[0]
+          : customer.order_id || "";
+        acc[destination] = {
+          destination,
+          user_name: getCustomerNameForPhone(customer, phone),
+          order_id: latestOrderId,
+          amount: "",
+        };
+      }
+      return acc;
+    }, {}),
+  );
+
+  // Deduplicate selected Bulk SMS recipients by normalized phone number
+  const selectedSmsRecipients = Object.values(
+    selectedCustomerList.reduce((acc, customer) => {
+      const phone = getCustomerPhoneRaw(customer);
+      const mobile = normalizeSmsPhone(phone);
+      if (mobile && !acc[mobile]) {
+        acc[mobile] = {
+          mobile,
+          user_name: getCustomerNameForPhone(customer, phone),
+        };
+      }
+      return acc;
+    }, {}),
+  );
+
+  // Bulk SMS Handlers
+  const handleOpenSmsModal = () => {
+    if (!selectedSmsRecipients.length) return;
+    setSmsError("");
+    setSmsResult(null);
+    setIsSmsModalOpen(true);
+  };
+
+  const handleSendBulkSms = async () => {
+    if (!selectedSmsRecipients.length) {
+      setSmsError("No valid mobile numbers found in the selected customers.");
+      return;
+    }
+    if (selectedSmsRecipients.length > MAX_BULK_SMS_RECIPIENTS) {
+      setSmsError(`You can send SMS to a maximum of ${MAX_BULK_SMS_RECIPIENTS} customers at a time.`);
+      return;
+    }
+
+    setSmsError("");
+    setSmsResult(null);
+    setToast(null);
+    setSmsSending(true);
+    setSmsProgress({ current: 0, total: selectedSmsRecipients.length });
+
+    let totalSubmitted = 0;
+    const responses = [];
+    const failures = [];
+
+    for (const [index, recipient] of selectedSmsRecipients.entries()) {
+      if (recipient.user_name.length > 100) {
+        failures.push({
+          name: recipient.user_name,
+          mobile: recipient.mobile,
+          message: "Customer name exceeds the 100-character SMS variable limit.",
+        });
+        setSmsProgress({ current: index + 1, total: selectedSmsRecipients.length });
+        continue;
+      }
+
+      const payload = {
+        purpose: SMS_TEMPLATE.purpose,
+        mobile_numbers: [recipient.mobile],
+        variables: [
+          recipient.user_name || "Customer",
+          ...SMS_TEMPLATE.defaultVariables.slice(1),
+        ],
+      };
+
+      try {
+        const res = await sendBulkSms(payload);
+        const data = res?.data ?? res;
+        const recipientCount = Number(data?.total_recipients);
+        if (data?.status !== "SENT" || recipientCount !== 1) {
+          throw new Error(
+            data?.detail || `SMS was not confirmed for ${recipient.user_name}.`,
+          );
+        }
+        totalSubmitted += recipientCount;
+        responses.push(data);
+      } catch (err) {
+        failures.push({
+          name: recipient.user_name,
+          mobile: recipient.mobile,
+          message: formatApiError(err, "Request failed"),
+        });
+      }
+      setSmsProgress({ current: index + 1, total: selectedSmsRecipients.length });
+    }
+
+    const lastResponse = responses[responses.length - 1] || {};
+    setSmsResult({
+      total_recipients: totalSubmitted,
+      failed_recipients: failures.length,
+      status: failures.length
+        ? totalSubmitted > 0 ? "PARTIAL" : "FAILED"
+        : lastResponse.status || "SENT",
+      transaction_id: lastResponse.transaction_id || "-",
+      audit_id: lastResponse.audit_id || "-",
+    });
+
+    const summary = `SMS submitted to ${totalSubmitted}; failed for ${failures.length}.`;
+    if (failures.length > 0) {
+      const failureDetails = failures
+        .map(({ name, mobile, message }) => `${name} (${mobile}): ${message}`)
+        .join("\n");
+      setSmsError(`Some SMS messages could not be submitted:\n${failureDetails}`);
+    }
+    setToast({
+      type: failures.length === 0 ? "success" : "error",
+      message: summary,
+    });
+    setSmsSending(false);
+  };
+
+  const fetchSavedTemplates = async () => {
+    setTemplatesLoading(true);
+    setWaError("");
+    try {
+      const res = await getWhatsappTemplates();
+      const data = res?.data ?? res;
+      const list = Array.isArray(data) ? data : data?.results || [];
+      setSavedTemplates(list);
+
+      if (list.length > 0) {
+        setSelectedTemplateId(list[0].id);
+      } else {
+        setSelectedTemplateId(null);
+      }
+    } catch (err) {
+      console.error("Failed to fetch WhatsApp templates:", err);
+      setWaError(
+        formatApiError(err, "Failed to load saved WhatsApp templates."),
+      );
+    } finally {
+      setTemplatesLoading(false);
+    }
+  };
+
+  const handleOpenWhatsappModal = () => {
+    if (!selectedWhatsappRecipients.length) return;
+    setWaError("");
+    setWaResults([]);
+    setWaProgress({ current: 0, total: 0 });
+    setSelectedTemplateId(null);
+    setCopyCodeOverride("");
+    setIsWhatsappModalOpen(true);
+    fetchSavedTemplates();
+  };
+
+  const selectedTemplate = savedTemplates.find(
+    (tpl) => tpl.id === selectedTemplateId,
+  );
+  const selectedCopyCodeButtons = Array.isArray(
+    selectedTemplate?.default_buttons,
+  )
+    ? selectedTemplate.default_buttons.filter(
+        (button) => button?.sub_type === "copy_code",
+      )
+    : [];
+  const hasMissingCouponCode = selectedCopyCodeButtons.some((button) => {
+    const parameter = Array.isArray(button.parameters)
+      ? button.parameters.find(
+          (item) =>
+            item &&
+            typeof item === "object" &&
+            (item.type === "coupon_code" || "coupon_code" in item),
+        )
+      : null;
+    return !String(parameter?.coupon_code || "").trim();
+  });
+
+  const handleSendBulkWhatsApp = async () => {
+    if (!selectedTemplate) {
+      setWaError("Please select a template first.");
+      return;
+    }
+
+    const campaignName = (
+      selectedTemplate.campaign_name ||
+      selectedTemplate.template_name ||
+      ""
+    ).trim();
+
+    if (!campaignName) {
+      setWaError(
+        "Selected template does not have a valid campaign or template name.",
+      );
+      return;
+    }
+
+    if (hasMissingCouponCode && !copyCodeOverride.trim()) {
+      setWaError(
+        "This template has a Copy Code button without a coupon code. Enter a coupon code before sending.",
+      );
+      return;
+    }
+
+    setWaError("");
+    setToast(null);
+    setWaSending(true);
+    setWaResults([]);
+    setWaProgress({ current: 0, total: selectedWhatsappRecipients.length });
+
+    let sent = 0;
+    let failed = 0;
+    const results = [];
+
+    for (let i = 0; i < selectedWhatsappRecipients.length; i += 1) {
+      const recipient = selectedWhatsappRecipients[i];
+      const payload = {
+        campaign_name: campaignName,
+        destination: recipient.destination,
+        user_name: recipient.user_name,
+      };
+
+      const templateParams = resolveTemplateParams(
+        selectedTemplate.default_template_params,
+        recipient,
+      );
+      if (templateParams.length > 0) {
+        payload.template_params = templateParams;
+      }
+
+      if (selectedTemplate.image_url) {
+        payload.media_url = selectedTemplate.image_url;
+        payload.media_filename = getFilenameFromUrl(selectedTemplate.image_url);
+      }
+
+      const resolvedButtons = resolveTemplateButtons(
+        selectedTemplate.default_buttons,
+        recipient,
+        copyCodeOverride,
+      );
+      if (resolvedButtons.length > 0) {
+        payload.buttons = resolvedButtons;
+      }
+
+      try {
+        const res = await sendWhatsappMessage(payload);
+        const data = res?.data ?? res;
+
+        if (data?.success) {
+          sent += 1;
+          results.push({
+            destination: recipient.destination,
+            name: recipient.user_name,
+            ok: true,
+            message: "Sent successfully",
+          });
+        } else {
+          failed += 1;
+          results.push({
+            destination: recipient.destination,
+            name: recipient.user_name,
+            ok: false,
+            message:
+              data?.combirds_response?.errorMessage ||
+              data?.combirds_response?.message ||
+              "API returned success: false",
+          });
+        }
+      } catch (err) {
+        failed += 1;
+        results.push({
+          destination: recipient.destination,
+          name: recipient.user_name,
+          ok: false,
+          message: formatApiError(err, "Request failed"),
+        });
+      }
+
+      setWaProgress({
+        current: i + 1,
+        total: selectedWhatsappRecipients.length,
+      });
+      setWaResults([...results]);
+    }
+
+    setWaSending(false);
+    setToast({
+      type: failed === 0 ? "success" : "error",
+      message: `WhatsApp batch complete — Submitted: ${sent}, Failed: ${failed}`,
+    });
+  };
+
   const columns = [
     { header: "Customer Name", accessor: "customerName" },
     { header: "Phone Number", accessor: "customerPhone" },
@@ -351,16 +954,21 @@ function CustomerList({
   ];
 
   const rows = customers.map((customer) => {
+    const selectionKey = getCustomerSelectionKey(customer);
     return {
       ...customer,
-      customerName: customer.customer_name || customer.name || customer.consignee_name || "-",
+      id: selectionKey,
+      customerName: getCustomerNameForPhone(customer, getCustomerPhoneRaw(customer)),
       customerPhone: customer.customer_phone || customer.phone || customer.consignee_phone || "-",
       orderCount: customer.order_count ?? "0",
       orderunpaidcount: customer.order_unpaid_count ?? "0",
       customerEmail: customer.customer_email || customer.email || "-",
       actionBtn: (
         <button
-          onClick={() => handleViewClick(customer)}
+          onClick={(e) => {
+            e.stopPropagation();
+            handleViewClick(customer);
+          }}
           className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 text-blue-600 hover:bg-blue-600 hover:text-white rounded-lg text-sm font-semibold transition-all duration-200 active:scale-95 shadow-sm"
         >
           <FaEye /> View
@@ -372,17 +980,42 @@ function CustomerList({
   // Filter Logic for Tabs
   const paidStatuses = ["paid", "success", "completed"];
   const isPaidOrder = (status) => status && paidStatuses.includes(status.toLowerCase());
-  
+
   const paidOrdersList = orderDetails.filter((order) => isPaidOrder(order.payment_status));
   const unpaidOrdersList = orderDetails.filter((order) => !isPaidOrder(order.payment_status));
   const expectedPaidOrders = Number(selectedCustomer?.order_count) || 0;
   const expectedUnpaidOrders = Number(selectedCustomer?.order_unpaid_count) || 0;
   const expectedTotalOrders = expectedPaidOrders + expectedUnpaidOrders;
-  
+
   const currentOrdersToDisplay = activeModalTab === "paid" ? paidOrdersList : unpaidOrdersList;
+
+  // WhatsApp Preview Helpers
+  const firstRecipient = selectedWhatsappRecipients[0] || null;
+  const previewParams = resolveTemplateParams(
+    selectedTemplate?.default_template_params,
+    firstRecipient,
+  );
+  const previewButtons = resolveTemplateButtons(
+    selectedTemplate?.default_buttons,
+    firstRecipient,
+    copyCodeOverride,
+  );
+  const renderedPreview = renderBodyPreview(
+    selectedTemplate?.template_format || "",
+    previewParams,
+  );
+
+  // SMS Preview Helper
+  const firstSmsRecipient = selectedSmsRecipients[0] || null;
+  const renderedSmsPreview = renderSmsPreview(SMS_TEMPLATE.body, [
+    firstSmsRecipient?.user_name || "Customer",
+    ...SMS_TEMPLATE.defaultVariables.slice(1),
+  ]);
 
   return (
     <div className="space-y-4">
+      {toast && <AlertToast type={toast.type} message={toast.message} />}
+
       {error && (
         <div className="flex items-center justify-between rounded-xl border border-rose-100 bg-rose-50 p-4 text-sm text-rose-800">
           <span>{error}</span>
@@ -398,14 +1031,47 @@ function CustomerList({
         </div>
       ) : (
         <>
-          <EatpurTable 
-            columns={columns} 
-            data={rows} 
-            showActions={false} 
-            currentPage={currentPage} 
-            itemsPerPage={itemsPerPage} 
+          {selectedCustomerList.length > 0 && (
+            <div className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-white p-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-sm font-semibold text-slate-700">
+                {selectedCustomerList.length} customer
+                {selectedCustomerList.length === 1 ? "" : "s"} selected (
+                {selectedWhatsappRecipients.length} unique phone number
+                {selectedWhatsappRecipients.length === 1 ? "" : "s"})
+              </p>
+              <div className="flex flex-wrap justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={handleOpenSmsModal}
+                  disabled={!selectedSmsRecipients.length || smsSending || waSending}
+                  className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <FaSms aria-hidden="true" /> Send Bulk SMS
+                </button>
+                <button
+                  type="button"
+                  onClick={handleOpenWhatsappModal}
+                  disabled={!selectedWhatsappRecipients.length || waSending || smsSending}
+                  className="inline-flex items-center gap-2 rounded-md bg-emerald-700 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  <FaWhatsapp aria-hidden="true" /> Send to WhatsApp
+                </button>
+              </div>
+            </div>
+          )}
+
+          <EatpurTable
+            columns={columns}
+            data={rows}
+            showActions={false}
+            selectable
+            selectedIds={Object.keys(selectedCustomers)}
+            onToggleRow={handleToggleCustomerSelection}
+            onToggleAll={handleToggleVisibleCustomers}
+            currentPage={currentPage}
+            itemsPerPage={itemsPerPage}
           />
-          
+
           {(totalPages > 1 || hasNext || hasPrevious) && (
             <div className="flex items-center justify-between rounded-xl border border-[--color-eatpur-yellow-light] bg-white px-5 py-4 shadow-sm">
               <p className="text-sm text-[--color-eatpur-text]">
@@ -435,11 +1101,390 @@ function CustomerList({
         </>
       )}
 
+      {/* Bulk SMS Modal */}
+      {isSmsModalOpen &&
+        createPortal(
+          <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-slate-950/55 p-3 backdrop-blur-sm sm:p-6">
+            <div className="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl sm:max-h-[calc(100dvh-3rem)]">
+              <div className="flex shrink-0 items-center justify-between border-b border-slate-100 bg-white px-4 py-3.5 sm:px-6">
+                <div>
+                  <h3 className="flex items-center gap-2 text-base font-semibold text-slate-900 sm:text-lg">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-blue-50">
+                      <FaSms className="text-blue-600" />
+                    </span>
+                    Send Bulk SMS
+                  </h3>
+                  <p className="ml-10 mt-0.5 text-xs text-slate-500">
+                    Sending to {selectedSmsRecipients.length} unique mobile number
+                    {selectedSmsRecipients.length === 1 ? "" : "s"}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={smsSending}
+                  onClick={() => setIsSmsModalOpen(false)}
+                  className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 text-slate-500 transition hover:bg-slate-50 hover:text-slate-800 disabled:opacity-40"
+                  aria-label="Close SMS modal"
+                >
+                  <FaTimes />
+                </button>
+              </div>
+
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
+                {smsError && (
+                  <div className="whitespace-pre-line rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                    {smsError}
+                  </div>
+                )}
+
+                
+
+                {smsSending && (
+                  <div className="rounded-md bg-blue-50 px-3 py-2 text-xs font-medium text-blue-800">
+                    Sending personalized SMS {smsProgress.current} / {smsProgress.total}...
+                  </div>
+                )}
+
+                
+
+                {/* Recipients List */}
+                <div className="space-y-1.5">
+                  <p className="text-xs font-semibold text-slate-700">
+                    Recipients ({selectedSmsRecipients.length})
+                  </p>
+                  <div className="flex max-h-28 flex-wrap gap-1.5 overflow-y-auto rounded-md border border-slate-200 bg-slate-50 p-2.5">
+                    {selectedSmsRecipients.map((recipient) => (
+                      <span
+                        key={recipient.mobile}
+                        className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-[11px] text-slate-700"
+                      >
+                        {recipient.user_name} ({recipient.mobile})
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex shrink-0 items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-3.5 sm:px-6">
+                <p className="hidden text-xs text-slate-500 sm:block">
+                  Message is personalized for each selected customer.
+                </p>
+                <div className="ml-auto flex gap-2">
+                  <button
+                    type="button"
+                    disabled={smsSending}
+                    onClick={() => setIsSmsModalOpen(false)}
+                    className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-40"
+                  >
+                    Close
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSendBulkSms}
+                    disabled={smsSending || !selectedSmsRecipients.length}
+                    className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <FaSms />
+                    {smsSending
+                      ? "Sending..."
+                      : `Send SMS to ${selectedSmsRecipients.length} Recipient${
+                          selectedSmsRecipients.length === 1 ? "" : "s"
+                        }`}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+
+      {/* Direct WhatsApp Template Picker Modal */}
+      {isWhatsappModalOpen &&
+        createPortal(
+          <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-slate-950/55 p-3 backdrop-blur-sm sm:p-6">
+            <div className="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl sm:max-h-[calc(100dvh-3rem)]">
+              <div className="flex shrink-0 items-center justify-between border-b border-slate-100 bg-white px-4 py-3.5 sm:px-6">
+                <div>
+                  <h3 className="flex items-center gap-2 text-base font-semibold text-slate-900 sm:text-lg">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-50">
+                      <FaWhatsapp className="text-emerald-700" />
+                    </span>
+                    Choose template
+                  </h3>
+                  <p className="ml-10 mt-0.5 text-xs text-slate-500">
+                    Send to {selectedWhatsappRecipients.length} selected customer
+                    {selectedWhatsappRecipients.length === 1 ? "" : "s"}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={waSending}
+                  onClick={() => setIsWhatsappModalOpen(false)}
+                  className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 text-slate-500 transition hover:bg-slate-50 hover:text-slate-800 disabled:opacity-40"
+                  aria-label="Close modal"
+                >
+                  <FaTimes />
+                </button>
+              </div>
+
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
+                {waError && (
+                  <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                    {waError}
+                  </div>
+                )}
+
+                {/* Saved Templates List */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                      Saved Templates ({savedTemplates.length})
+                    </h4>
+                    <button
+                      type="button"
+                      disabled={templatesLoading || waSending}
+                      onClick={fetchSavedTemplates}
+                      className="text-xs font-semibold text-emerald-700 hover:text-emerald-900 disabled:opacity-40"
+                    >
+                      Refresh
+                    </button>
+                  </div>
+
+                  {templatesLoading ? (
+                    <div className="text-sm text-slate-500 py-4 text-center">
+                      Loading saved templates...
+                    </div>
+                  ) : savedTemplates.length === 0 ? (
+                    <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4 text-center text-sm text-slate-500">
+                      No saved templates found. Create a template in{" "}
+                      <strong>Create WhatsApp Campaign</strong> first.
+                    </div>
+                  ) : (
+                    <div
+                      className={`grid max-h-56 grid-cols-1 gap-3 overflow-y-auto pr-1 ${
+                        savedTemplates.length > 1 ? "sm:grid-cols-2" : ""
+                      }`}
+                    >
+                      {savedTemplates.map((tpl) => {
+                        const isSelected = tpl.id === selectedTemplateId;
+                        const paramCount = Array.isArray(
+                          tpl.default_template_params,
+                        )
+                          ? tpl.default_template_params.length
+                          : 0;
+                        const buttonCount = Array.isArray(tpl.default_buttons)
+                          ? tpl.default_buttons.length
+                          : 0;
+
+                        return (
+                          <div
+                            key={tpl.id}
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => {
+                              if (!waSending) {
+                                setSelectedTemplateId(tpl.id);
+                                setCopyCodeOverride("");
+                                setWaError("");
+                              }
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Enter" || e.key === " ") {
+                                e.preventDefault();
+                                if (!waSending) {
+                                  setSelectedTemplateId(tpl.id);
+                                  setCopyCodeOverride("");
+                                  setWaError("");
+                                }
+                              }
+                            }}
+                            className={`cursor-pointer rounded-lg border p-3 transition-all ${
+                              isSelected
+                                ? "border-emerald-700 bg-emerald-50/70 ring-1 ring-emerald-700"
+                                : "border-slate-200 bg-white hover:border-slate-400"
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <p className="text-sm font-semibold font-mono text-slate-900 truncate flex items-center gap-1.5">
+                                  {isSelected && (
+                                    <FaCheckCircle className="text-emerald-700 shrink-0 text-xs" />
+                                  )}
+                                  {tpl.template_name}
+                                </p>
+                                <p className="text-[11px] text-slate-500 truncate mt-0.5">
+                                  {tpl.campaign_name
+                                    ? `Campaign: ${tpl.campaign_name}`
+                                    : `Campaign: ${tpl.template_name}`}
+                                </p>
+                              </div>
+                              <span
+                                className={`shrink-0 text-[10px] font-bold uppercase px-2 py-0.5 rounded border ${getStatusBadgeClasses(
+                                  tpl.status,
+                                )}`}
+                              >
+                                {tpl.status || "PENDING"}
+                              </span>
+                            </div>
+
+                            <p className="text-[11px] text-slate-600 line-clamp-2 mt-2">
+                              {tpl.template_format}
+                            </p>
+
+                            <div className="flex flex-wrap gap-1.5 mt-2">
+                              <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
+                                {tpl.template_category}
+                              </span>
+                              <span className="text-[10px] px-2 py-0.5 rounded bg-slate-100 text-slate-600">
+                                {tpl.template_type}
+                              </span>
+                              <span className="text-[10px] px-2 py-0.5 rounded bg-slate-100 text-slate-600">
+                                {paramCount} params
+                              </span>
+                              {buttonCount > 0 && (
+                                <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-emerald-50 text-emerald-700">
+                                  {buttonCount} button
+                                  {buttonCount === 1 ? "" : "s"}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Selected Template Warnings and Preview */}
+                {selectedTemplate && (
+                  <div className="space-y-3 border-t border-slate-100 pt-4">
+                    {selectedTemplate.status === "REJECTED" && (
+                      <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                        This template is marked <strong>REJECTED</strong>. Sending
+                        via Combirds is likely to fail.
+                      </div>
+                    )}
+
+                    {hasMissingCouponCode && (
+                      <div>
+                        <label className="block text-xs font-semibold text-slate-700 mb-1">
+                          Coupon Code (Required for Copy Code button)
+                        </label>
+                        <input
+                          type="text"
+                          value={copyCodeOverride}
+                          onChange={(e) => setCopyCodeOverride(e.target.value)}
+                          placeholder="e.g. WELCOME10"
+                          className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-emerald-700 focus:outline-none"
+                        />
+                      </div>
+                    )}
+
+                    {renderedPreview && (
+                      <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3 space-y-1.5">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-800">
+                          Preview (for {firstRecipient?.user_name || "Customer"})
+                        </p>
+                        {selectedTemplate.image_url && (
+                          <img
+                            src={selectedTemplate.image_url}
+                            alt="Template header"
+                            className="h-28 w-auto rounded border border-emerald-200 object-cover"
+                          />
+                        )}
+                        <p className="text-xs text-slate-800 whitespace-pre-line">
+                          {renderedPreview}
+                        </p>
+                        {selectedTemplate.template_footer && (
+                          <p className="text-[10px] text-slate-500">
+                            {selectedTemplate.template_footer}
+                          </p>
+                        )}
+                        {previewButtons.length > 0 && (
+                          <div className="space-y-1 border-t border-emerald-200/70 pt-2">
+                            {previewButtons.map((btn, idx) => (
+                              <div
+                                key={idx}
+                                className="rounded-md bg-white px-2.5 py-1.5 text-center text-xs font-semibold text-emerald-800 border border-emerald-200/70"
+                              >
+                                {getButtonPreviewLabel(btn)}
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                {/* Progress and Results */}
+                {waSending && (
+                  <div className="rounded-md bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
+                    Sending {waProgress.current} / {waProgress.total}...
+                  </div>
+                )}
+
+                {waResults.length > 0 && (
+                  <div className="rounded-md border border-slate-200 bg-slate-50 p-3 max-h-40 overflow-y-auto space-y-1.5">
+                    {waResults.map((item) => (
+                      <div
+                        key={item.destination}
+                        className="flex items-start justify-between gap-2 text-xs"
+                      >
+                        <span className="font-medium text-slate-700">
+                          {item.name} ({item.destination})
+                        </span>
+                        <span
+                          className={`text-right ${
+                            item.ok ? "text-emerald-700" : "text-red-600"
+                          }`}
+                        >
+                          {item.message}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex shrink-0 items-center justify-between gap-3 border-t border-slate-200 bg-white px-4 py-3.5 sm:px-6">
+                <p className="hidden text-xs text-slate-500 sm:block">
+                  {selectedTemplate?.template_name || "Select a template to continue"}
+                </p>
+                <div className="ml-auto flex gap-2">
+                  <button
+                    type="button"
+                    disabled={waSending}
+                    onClick={() => setIsWhatsappModalOpen(false)}
+                    className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-40"
+                  >
+                    Close
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSendBulkWhatsApp}
+                    disabled={waSending || !selectedTemplate}
+                    className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <FaWhatsapp />
+                    {waSending
+                      ? "Sending..."
+                      : `Send to ${selectedWhatsappRecipients.length} Recipient${
+                          selectedWhatsappRecipients.length === 1 ? "" : "s"
+                        }`}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+
       {/* PRODUCT DETAILS MODAL */}
       {isModalOpen && (
         <div className="fixed inset-0 z-[1000] flex items-start justify-center overflow-y-auto bg-slate-950/60 p-3 backdrop-blur-sm transition-all duration-300 sm:p-6">
           <div className="my-3 flex max-h-[calc(100vh-1.5rem)] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-white/70 bg-[#fcfcfa] shadow-2xl sm:my-6 sm:max-h-[calc(100vh-3rem)]">
-            
+
             <div className="flex items-center justify-between gap-3 border-b border-emerald-100 bg-gradient-to-r from-emerald-50 via-white to-amber-50 p-4 sm:p-6">
               <div className="flex min-w-0 items-center gap-3">
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-emerald-700 text-white shadow-sm">
@@ -450,7 +1495,7 @@ function CustomerList({
                   <h3 className="truncate text-lg font-bold text-slate-900 sm:text-xl">Order details</h3>
                 </div>
               </div>
-              <button 
+              <button
                 onClick={closeModal}
                 className="shrink-0 rounded-xl border border-slate-200 bg-white p-2.5 text-slate-400 shadow-sm transition-all hover:border-rose-200 hover:bg-rose-50 hover:text-rose-500"
               >
@@ -730,7 +1775,6 @@ export default function CustomerWorkspace() {
 
   return (
     <div className="space-y-6 rounded-xl border border-slate-200 bg-white p-6">
-      
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2
@@ -765,7 +1809,7 @@ export default function CustomerWorkspace() {
         totalPages={totalPages}
         hasNext={hasNext}
         hasPrevious={hasPrevious}
-        itemsPerPage={itemsPerPage} // Passed down
+        itemsPerPage={itemsPerPage}
         onPageChange={(page) => {
           if (page >= 1 && (!totalPages || page <= totalPages)) {
             setCurrentPage(page);
