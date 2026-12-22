@@ -1110,14 +1110,7 @@ export default function AllOrders({
                     </div>
                   )}
 
-                  {isLocalImageUrl && (
-                    <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
-                      Warning: The attached image URL points to localhost. Meta
-                      and Combirds servers usually cannot download local images
-                      — use a publicly accessible HTTPS server for real
-                      delivery.
-                    </div>
-                  )}
+                  
 
                   
 
