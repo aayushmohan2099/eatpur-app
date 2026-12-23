@@ -103,3 +103,25 @@ export const resetForgotPassword = (data) => {
     body: JSON.stringify(data),
   });
 };
+
+export const uploadCustomersExcel = (file) => {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  return apiFetch("/admin/users/upload-excel/", {
+    method: "POST",
+    body: formData,
+  });
+};
+
+export const getExcelImportedCustomers = (page = 1, pageSize = 15, params = {}) => {
+  const queryParams = new URLSearchParams(
+    Object.fromEntries(
+      Object.entries({ page, page_size: pageSize, ...params }).filter(
+        ([, value]) => value !== "" && value !== null && value !== undefined,
+      ),
+    ),
+  ).toString();
+
+  return apiFetch(`/admin/users/excel-imported/?${queryParams}`);
+};

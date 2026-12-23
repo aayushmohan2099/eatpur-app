@@ -526,7 +526,7 @@ export default function AllOrders({
             destination: recipient.destination,
             name: recipient.user_name,
             ok: true,
-            message: "Submitted to Combirds",
+            message: "Sent successfully",
           });
         } else {
           failed += 1;
