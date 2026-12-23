@@ -1,5 +1,5 @@
 // src/pages/Admin/Admin/Customer.jsx
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   getAdminOrders,
@@ -8,6 +8,10 @@ import {
   sendWhatsappMessage,
   sendBulkSms,
 } from "../../../api/shop.js";
+import {
+  uploadCustomersExcel,
+  getExcelImportedCustomers,
+} from "../../../api/authApi.js";
 import { fixMediaUrl } from "../../../utils/fixMediaUrl";
 
 import EatpurTable from "./UniComps/Table";
@@ -20,6 +24,8 @@ import {
   FaWhatsapp,
   FaCheckCircle,
   FaSms,
+  FaFileExcel,
+  FaUpload,
 } from "react-icons/fa";
 
 const MAX_BULK_SMS_RECIPIENTS = 500;
@@ -67,6 +73,7 @@ const renderSmsPreview = (templateBody = "", variables = []) => {
 const getCustomerPhoneRaw = (customer) => {
   const direct =
     customer?.customer_phone ||
+    customer?.mobile ||
     customer?.phone ||
     customer?.consignee_phone ||
     "";
@@ -90,6 +97,7 @@ const getCustomerNameForPhone = (customer, phone) => {
     : null;
   const candidates = [
     customer?.customer_name,
+    customer?.username,
     customer?.name,
     matchingAddress?.consignee_name,
     customer?.consignee_name,
@@ -115,7 +123,7 @@ const getCustomerSelectionKey = (customer) => {
   if (phone) return `phone:${phone}`;
   const email = String(customer?.customer_email || customer?.email || "").trim().toLowerCase();
   if (email) return `email:${email}`;
-  const name = String(customer?.customer_name || customer?.name || customer?.consignee_name || "").trim();
+  const name = String(customer?.customer_name || customer?.username || customer?.name || customer?.consignee_name || "").trim();
   return `name:${name}`;
 };
 
@@ -253,6 +261,10 @@ const formatApiError = (err, fallback) => {
       return data.combirds_response.message;
     }
     if (data?.detail) return data.detail;
+    if (data?.message) return data.message;
+    if (Array.isArray(data?.errors)) {
+      return data.errors.join(" | ");
+    }
     if (data?.errors && typeof data.errors === "object") {
       return Object.entries(data.errors)
         .map(([field, messages]) => {
@@ -303,6 +315,30 @@ const normalizeCustomers = (response) => {
       ].map(String))],
     };
   });
+
+  return {
+    customers,
+    total: Number(payload?.count || payload?.total || customers.length),
+    hasNext: Boolean(payload?.next),
+    hasPrevious: Boolean(payload?.previous),
+  };
+};
+
+const normalizeAdminUsers = (response) => {
+  const payload = response?.data && !Array.isArray(response.data) ? response.data : response;
+  const users = Array.isArray(payload) ? payload : payload?.results || payload?.data || [];
+
+  const customers = users.map((user) => ({
+    ...user,
+    id: user?.id ?? user?.urid,
+    customer_name: user?.username || user?.name || "-",
+    customer_phone: user?.mobile || user?.phone || "",
+    customer_email: user?.email || "",
+    role_name: user?.role?.role_name || (typeof user?.role === "string" ? user.role : "CUSTOMER"),
+    order_count: Number(user?.order_count) || 0,
+    order_unpaid_count: Number(user?.order_unpaid_count) || 0,
+    order_ids: Array.isArray(user?.order_ids) ? user.order_ids : [],
+  }));
 
   return {
     customers,
@@ -511,6 +547,7 @@ const fetchCustomerOrderDetails = async (orderIds) => {
 };
 
 function CustomerList({
+  activeTab,
   customers,
   loading,
   error,
@@ -548,6 +585,11 @@ function CustomerList({
   const [smsError, setSmsError] = useState("");
   const [smsResult, setSmsResult] = useState(null);
   const [smsProgress, setSmsProgress] = useState({ current: 0, total: 0 });
+
+  // Clear selection when switching tabs
+  useEffect(() => {
+    setSelectedCustomers({});
+  }, [activeTab]);
 
   const handleViewClick = async (customer) => {
     setSelectedCustomer(customer);
@@ -644,7 +686,6 @@ function CustomerList({
 
   const selectedCustomerList = Object.values(selectedCustomers);
 
-  // Deduplicate selected WhatsApp recipients by normalized phone number
   const selectedWhatsappRecipients = Object.values(
     selectedCustomerList.reduce((acc, customer) => {
       const phone = getCustomerPhoneRaw(customer);
@@ -664,7 +705,6 @@ function CustomerList({
     }, {}),
   );
 
-  // Deduplicate selected Bulk SMS recipients by normalized phone number
   const selectedSmsRecipients = Object.values(
     selectedCustomerList.reduce((acc, customer) => {
       const phone = getCustomerPhoneRaw(customer);
@@ -944,25 +984,52 @@ function CustomerList({
     });
   };
 
-  const columns = [
-    { header: "Customer Name", accessor: "customerName" },
-    { header: "Phone Number", accessor: "customerPhone" },
-    { header: "Order Count", accessor: "orderCount" },
-    { header: "Unpaid Order Count", accessor: "orderunpaidcount" },
-    { header: "Email", accessor: "customerEmail" },
-    { header: "Action", accessor: "actionBtn" },
-  ];
+  const columns =
+    activeTab === "all"
+      ? [
+          { header: "Customer Name", accessor: "customerName" },
+          { header: "Phone Number", accessor: "customerPhone" },
+          { header: "Email", accessor: "customerEmail" },
+          { header: "Role", accessor: "roleBadge" },
+          { header: "Status", accessor: "statusBadge" },
+        ]
+      : [
+          { header: "Customer Name", accessor: "customerName" },
+          { header: "Phone Number", accessor: "customerPhone" },
+          { header: "Order Count", accessor: "orderCount" },
+          { header: "Unpaid Order Count", accessor: "orderunpaidcount" },
+          { header: "Email", accessor: "customerEmail" },
+          { header: "Action", accessor: "actionBtn" },
+        ];
 
   const rows = customers.map((customer) => {
     const selectionKey = getCustomerSelectionKey(customer);
+    const isActive = customer.is_active !== false;
+
     return {
       ...customer,
       id: selectionKey,
       customerName: getCustomerNameForPhone(customer, getCustomerPhoneRaw(customer)),
-      customerPhone: customer.customer_phone || customer.phone || customer.consignee_phone || "-",
+      customerPhone: customer.customer_phone || customer.mobile || customer.phone || customer.consignee_phone || "-",
       orderCount: customer.order_count ?? "0",
       orderunpaidcount: customer.order_unpaid_count ?? "0",
       customerEmail: customer.customer_email || customer.email || "-",
+      roleBadge: (
+        <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700">
+          {customer.role_name || "CUSTOMER"}
+        </span>
+      ),
+      statusBadge: (
+        <span
+          className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+            isActive
+              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+              : "bg-rose-50 text-rose-700 border border-rose-200"
+          }`}
+        >
+          {isActive ? "Active" : "Inactive"}
+        </span>
+      ),
       actionBtn: (
         <button
           onClick={(e) => {
@@ -1027,7 +1094,7 @@ function CustomerList({
 
       {loading ? (
         <div className="rounded-xl border border-[--color-eatpur-yellow-light] bg-white p-8 text-center text-sm text-slate-500">
-          Loading customer history...
+          {activeTab === "all" ? "Loading uploaded customers..." : "Loading customer history..."}
         </div>
       ) : (
         <>
@@ -1137,17 +1204,12 @@ function CustomerList({
                   </div>
                 )}
 
-                
-
                 {smsSending && (
                   <div className="rounded-md bg-blue-50 px-3 py-2 text-xs font-medium text-blue-800">
                     Sending personalized SMS {smsProgress.current} / {smsProgress.total}...
                   </div>
                 )}
 
-                
-
-                {/* Recipients List */}
                 <div className="space-y-1.5">
                   <p className="text-xs font-semibold text-slate-700">
                     Recipients ({selectedSmsRecipients.length})
@@ -1234,7 +1296,6 @@ function CustomerList({
                   </div>
                 )}
 
-                {/* Saved Templates List */}
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
                     <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
@@ -1355,7 +1416,6 @@ function CustomerList({
                   )}
                 </div>
 
-                {/* Selected Template Warnings and Preview */}
                 {selectedTemplate && (
                   <div className="space-y-3 border-t border-slate-100 pt-4">
                     {selectedTemplate.status === "REJECTED" && (
@@ -1417,7 +1477,6 @@ function CustomerList({
                   </div>
                 )}
 
-                {/* Progress and Results */}
                 {waSending && (
                   <div className="rounded-md bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
                     Sending {waProgress.current} / {waProgress.total}...
@@ -1515,7 +1574,6 @@ function CustomerList({
                 </div>
               ) : orderDetails.length > 0 ? (
                 <div className="space-y-6">
-                  {/* Customer Summary Info */}
                   <div className="grid grid-cols-1 gap-4 rounded-2xl border border-emerald-100 bg-white p-4 shadow-sm sm:grid-cols-2 sm:p-5 lg:grid-cols-4">
                     <div>
                       <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Customer User Name</p>
@@ -1539,7 +1597,6 @@ function CustomerList({
                     </div>
                   </div>
 
-                  {/* Tabs Section */}
                   <div className="flex gap-6 border-b border-slate-200">
                     <button
                       className={`pb-3 text-sm font-bold transition-all ${
@@ -1569,7 +1626,6 @@ function CustomerList({
                     </p>
                   )}
 
-                  {/* Display Orders based on Active Tab */}
                   <div className="space-y-4">
                     {currentOrdersToDisplay.length > 0 ? (
                       currentOrdersToDisplay.map((order, orderIndex) => {
@@ -1622,7 +1678,7 @@ function CustomerList({
                               <div>
                                 <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Payment</p>
                                 <span className={`mt-1 inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${
-                                  activeModalTab === 'paid' ? 'bg-emerald-100 text-emerald-800' : 'bg-rose-100 text-rose-800'
+                                  activeModalTab === "paid" ? "bg-emerald-100 text-emerald-800" : "bg-rose-100 text-rose-800"
                                 }`}>
                                   {order.payment_status || "-"}
                                 </span>
@@ -1714,6 +1770,7 @@ function CustomerList({
 }
 
 export default function CustomerWorkspace() {
+  const [activeTab, setActiveTab] = useState("history"); // "history" | "all"
   const [customers, setCustomers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -1724,30 +1781,164 @@ export default function CustomerWorkspace() {
   const [currentPage, setCurrentPage] = useState(1);
   const itemsPerPage = 15;
 
-  const fetchCustomers = useCallback(async () => {
+  // Excel Upload Modal State
+  const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
+  const [excelFile, setExcelFile] = useState(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState("");
+  const [uploadResult, setUploadResult] = useState(null);
+  const [workspaceToast, setWorkspaceToast] = useState(null);
+  const fileInputRef = useRef(null);
+
+  const fetchCustomers = useCallback(async (pageToFetch = currentPage, tab = activeTab) => {
     try {
       setLoading(true);
       setError("");
-      const response = await getCustomerAddressHistory(currentPage, itemsPerPage);
-      const normalized = normalizeCustomers(response);
-      setCustomers(normalized.customers);
-      setTotalCustomers(normalized.total);
-      setHasNext(normalized.hasNext);
-      setHasPrevious(normalized.hasPrevious || currentPage > 1);
+
+      if (tab === "all") {
+        const response = await getExcelImportedCustomers(pageToFetch, itemsPerPage);
+        const normalized = normalizeAdminUsers(response);
+        setCustomers(normalized.customers);
+        setTotalCustomers(normalized.total);
+        setHasNext(normalized.hasNext);
+        setHasPrevious(normalized.hasPrevious || pageToFetch > 1);
+      } else {
+        const response = await getCustomerAddressHistory(pageToFetch, itemsPerPage);
+        const normalized = normalizeCustomers(response);
+        setCustomers(normalized.customers);
+        setTotalCustomers(normalized.total);
+        setHasNext(normalized.hasNext);
+        setHasPrevious(normalized.hasPrevious || pageToFetch > 1);
+      }
     } catch (requestError) {
-      console.error("Error fetching customer history:", requestError);
-      setError("Failed to load customer data. Please try again.");
+      console.error("Error fetching customers:", requestError);
+      setError(
+        tab === "all"
+          ? "Failed to load uploaded customers. Please try again."
+          : "Failed to load customer data. Please try again.",
+      );
     } finally {
       setLoading(false);
     }
-  }, [currentPage]);
+  }, [activeTab, currentPage]);
 
   useEffect(() => {
-    fetchCustomers();
-  }, [fetchCustomers]);
+    fetchCustomers(currentPage, activeTab);
+  }, [fetchCustomers, currentPage, activeTab]);
+
+  const handleTabChange = (nextTab) => {
+    if (nextTab === activeTab) return;
+    setActiveTab(nextTab);
+    setCurrentPage(1);
+    setSearchQuery("");
+  };
+
+  const handleOpenUploadModal = () => {
+    setExcelFile(null);
+    setUploadError("");
+    setUploadResult(null);
+    setWorkspaceToast(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+    setIsUploadModalOpen(true);
+  };
+
+  const handleCloseUploadModal = () => {
+    if (uploading) return;
+    setIsUploadModalOpen(false);
+    setExcelFile(null);
+    setUploadError("");
+  };
+
+  const handleFileChange = (e) => {
+    setUploadError("");
+    setUploadResult(null);
+    const file = e.target.files?.[0];
+    if (!file) {
+      setExcelFile(null);
+      return;
+    }
+
+    if (!file.name.toLowerCase().endsWith(".xlsx")) {
+      setExcelFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      setUploadError("Only .xlsx (Excel) files are allowed.");
+      return;
+    }
+
+    setExcelFile(file);
+  };
+
+  const handleUploadExcel = async (e) => {
+    e.preventDefault();
+    if (!excelFile) {
+      setUploadError("Please select a .xlsx Excel file first.");
+      return;
+    }
+
+    setUploading(true);
+    setUploadError("");
+    setUploadResult(null);
+    setWorkspaceToast(null);
+
+    try {
+      const response = await uploadCustomersExcel(excelFile);
+      const data = response?.data ?? response;
+      const createdCount = Number(data?.created_count) || 0;
+      const skippedCount = Number(data?.skipped_count) || 0;
+      const errorsList = Array.isArray(data?.errors) ? data.errors : [];
+
+      setUploadResult({
+        created_count: createdCount,
+        skipped_count: skippedCount,
+        errors: errorsList,
+        message: data?.message || `${createdCount} customers uploaded successfully.`,
+      });
+
+      setExcelFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+
+      // Refresh the "All Customers (Excel)" tab so newly uploaded customers appear immediately
+      if (activeTab === "all" && currentPage === 1) {
+        await fetchCustomers(1, "all");
+      } else {
+        setActiveTab("all");
+        setCurrentPage(1);
+      }
+
+      if (skippedCount === 0 && errorsList.length === 0) {
+        setIsUploadModalOpen(false);
+        setWorkspaceToast({
+          type: "success",
+          message: `${createdCount} customers uploaded successfully and updated on the dashboard.`,
+        });
+      } else if (createdCount > 0) {
+        setWorkspaceToast({
+          type: "success",
+          message: `${createdCount} uploaded, ${skippedCount} skipped. Check the modal for details.`,
+        });
+      }
+    } catch (err) {
+      console.error("Excel upload error:", err);
+      const data = err?.response?.data;
+      if (data && Array.isArray(data.errors)) {
+        setUploadResult({
+          created_count: Number(data.created_count) || 0,
+          skipped_count: Number(data.skipped_count) || data.errors.length,
+          errors: data.errors,
+          message: data.message || "No new customers could be uploaded.",
+        });
+      } else {
+        setUploadError(formatApiError(err, "Excel upload failed. Please try again."));
+      }
+    } finally {
+      setUploading(false);
+    }
+  };
 
   const filteredCustomers = customers.filter((customer) => {
     const query = searchQuery.trim().toLowerCase();
+    if (!query) return true;
+
     const searchableValues = [
       customer.customer_name,
       customer.customer_email,
@@ -1756,6 +1947,7 @@ export default function CustomerWorkspace() {
       customer.consignee_phone,
       customer.drop_pincode,
       customer.pincode,
+      customer.role_name,
     ];
 
     return searchableValues.some((value) => String(value || "").toLowerCase().includes(query));
@@ -1775,36 +1967,79 @@ export default function CustomerWorkspace() {
 
   return (
     <div className="space-y-6 rounded-xl border border-slate-200 bg-white p-6">
+      {workspaceToast && (
+        <AlertToast type={workspaceToast.type} message={workspaceToast.message} />
+      )}
+
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2
             className="text-2xl font-medium text-[--color-eatpur-dark]"
             style={{ fontFamily: "var(--font-display, serif)" }}
           >
-            Customer Address History
+            {activeTab === "all" ? "All Customers (Excel Upload)" : "Customer Address History"}
           </h2>
           <p className="mt-1 text-sm text-[--color-eatpur-text-light]">
-            Manage and view order history, locations, and contact details of customers.
+            {activeTab === "all"
+              ? "View all registered and Excel-uploaded customers here."
+              : "Manage and view order history, locations, and contact details of customers."}
           </p>
         </div>
 
-        <div className="relative w-full sm:w-80">
-          <input
-            type="text"
-            placeholder="Search by name, phone, or pincode..."
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full rounded-lg border border-gray-300 py-2.5 pl-10 pr-4 text-sm focus:border-eatpur-green-dark focus:outline-none focus:ring-1 focus:ring-eatpur-green-dark"
-          />
-          <FaSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 w-full sm:w-auto">
+          <div className="relative w-full sm:w-72">
+            <input
+              type="text"
+              placeholder="Search by name, phone, or email..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full rounded-lg border border-gray-300 py-2.5 pl-10 pr-4 text-sm focus:border-eatpur-green-dark focus:outline-none focus:ring-1 focus:ring-eatpur-green-dark"
+            />
+            <FaSearch className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400" />
+          </div>
+
+          <button
+            type="button"
+            onClick={handleOpenUploadModal}
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-800 active:scale-95"
+          >
+            <FaFileExcel aria-hidden="true" /> Upload Excel
+          </button>
         </div>
       </div>
 
+      {/* Dashboard Tabs */}
+      <div className="flex gap-6 border-b border-slate-200">
+        <button
+          type="button"
+          onClick={() => handleTabChange("history")}
+          className={`pb-3 text-sm font-semibold transition-all ${
+            activeTab === "history"
+              ? "border-b-2 border-emerald-700 text-emerald-700"
+              : "border-b-2 border-transparent text-slate-500 hover:text-slate-700"
+          }`}
+        >
+          Order History Customers
+        </button>
+        <button
+          type="button"
+          onClick={() => handleTabChange("all")}
+          className={`pb-3 text-sm font-semibold transition-all ${
+            activeTab === "all"
+              ? "border-b-2 border-emerald-700 text-emerald-700"
+              : "border-b-2 border-transparent text-slate-500 hover:text-slate-700"
+          }`}
+        >
+          All Customers (Excel)
+        </button>
+      </div>
+
       <CustomerList
+        activeTab={activeTab}
         customers={displayedCustomers}
         loading={loading}
         error={error}
-        onRetry={fetchCustomers}
+        onRetry={() => fetchCustomers(currentPage, activeTab)}
         currentPage={currentPage}
         totalPages={totalPages}
         hasNext={hasNext}
@@ -1816,6 +2051,129 @@ export default function CustomerWorkspace() {
           }
         }}
       />
+
+      {/* Excel Upload Modal */}
+      {isUploadModalOpen &&
+        createPortal(
+          <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-slate-950/55 p-3 backdrop-blur-sm sm:p-6">
+            <form
+              onSubmit={handleUploadExcel}
+              className="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl sm:max-h-[calc(100dvh-3rem)]"
+            >
+              <div className="flex shrink-0 items-center justify-between border-b border-slate-100 bg-white px-4 py-3.5 sm:px-6">
+                <div>
+                  <h3 className="flex items-center gap-2 text-base font-semibold text-slate-900 sm:text-lg">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-full bg-emerald-50">
+                      <FaFileExcel className="text-emerald-700" />
+                    </span>
+                    Upload Customers Excel
+                  </h3>
+                  <p className="ml-10 mt-0.5 text-xs text-slate-500">
+                    Bulk add customers directly to the dashboard from an Excel (.xlsx) file
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  disabled={uploading}
+                  onClick={handleCloseUploadModal}
+                  className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 text-slate-500 transition hover:bg-slate-50 hover:text-slate-800 disabled:opacity-40"
+                  aria-label="Close Excel upload modal"
+                >
+                  <FaTimes />
+                </button>
+              </div>
+
+              <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
+                
+
+                {uploadError && (
+                  <div className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 break-words">
+                    {uploadError}
+                  </div>
+                )}
+
+                <div
+                  onClick={() => !uploading && fileInputRef.current?.click()}
+                  className={`flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed p-6 text-center transition ${
+                    excelFile
+                      ? "border-emerald-500 bg-emerald-50/40"
+                      : "border-slate-300 bg-slate-50 hover:border-emerald-500"
+                  }`}
+                >
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".xlsx"
+                    onChange={handleFileChange}
+                    disabled={uploading}
+                    className="hidden"
+                  />
+                  <FaUpload className="mb-2 text-2xl text-emerald-700" />
+                  {excelFile ? (
+                    <>
+                      <p className="text-sm font-semibold text-slate-900 break-all">
+                        {excelFile.name}
+                      </p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        {(excelFile.size / 1024).toFixed(1)} KB — Click to choose a different file
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <p className="text-sm font-semibold text-slate-700">
+                        Click to select a .xlsx file
+                      </p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        Only .xlsx format is supported
+                      </p>
+                    </>
+                  )}
+                </div>
+
+                {uploadResult && (
+                  <div className="space-y-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
+                    <p className="font-semibold text-slate-800">{uploadResult.message}</p>
+                    <div className="flex flex-wrap gap-3">
+                      <span className="font-semibold text-emerald-700">
+                        Created: {uploadResult.created_count}
+                      </span>
+                      <span className="font-semibold text-amber-700">
+                        Skipped: {uploadResult.skipped_count}
+                      </span>
+                    </div>
+                    {uploadResult.errors.length > 0 && (
+                      <ul className="max-h-36 list-disc space-y-1 overflow-y-auto pl-4 text-red-700">
+                        {uploadResult.errors.map((errText, idx) => (
+                          <li key={idx}>{errText}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex shrink-0 items-center justify-end gap-2 border-t border-slate-200 bg-white px-4 py-3.5 sm:px-6">
+                <button
+                  type="button"
+                  disabled={uploading}
+                  onClick={handleCloseUploadModal}
+                  className="rounded-lg border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-40"
+                >
+                  Close
+                </button>
+                <button
+                  type="submit"
+                  disabled={uploading || !excelFile}
+                  className="inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <FaUpload />
+                  {uploading ? "Uploading..." : "Upload Customers"}
+                </button>
+              </div>
+            </form>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }
