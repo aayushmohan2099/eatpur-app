@@ -31,16 +31,36 @@ function useDebounce(value, delay) {
 }
 
 // ===========================================================================
+// IMAGE URL FORMATTER (Fixes relative & HTTP URLs in FB/IG in-app browsers)
+// ===========================================================================
+const formatImageUrl = (url) => {
+  if (!url || typeof url !== "string") return "";
+  const trimmed = url.trim();
+  if (!trimmed) return "";
+  if (trimmed.startsWith("http://")) {
+    return trimmed.replace("http://", "https://");
+  }
+  if (trimmed.startsWith("/")) {
+    const baseUrl = (import.meta.env.VITE_API_BASE_URL || "").replace(/\/$/, "");
+    return baseUrl ? `${baseUrl}${trimmed}` : trimmed;
+  }
+  return trimmed;
+};
+
+// ===========================================================================
 // SLIDESHOW COMPONENT FOR PRODUCT CARDS
 // ===========================================================================
 const ImageCarousel = ({ images, alt, onClickView }) => {
   const [currentIndex, setCurrentIndex] = useState(0);
 
-  const validImages = Array.isArray(images)
+  const validImages = (Array.isArray(images)
     ? images
     : typeof images === "string" && images.trim() !== ""
       ? [images]
-      : [];
+      : []
+  )
+    .map(formatImageUrl)
+    .filter(Boolean);
 
   if (validImages.length === 0) {
     return (
@@ -55,8 +75,8 @@ const ImageCarousel = ({ images, alt, onClickView }) => {
       <img
         src={validImages[0]}
         alt={alt}
-        className="w-full h-full object-contain mix-blend-multiply drop-shadow-md transition-transform duration-500 group-hover:scale-105"
-        loading="lazy"
+        className="w-full h-full object-contain drop-shadow-md transition-transform duration-500 group-hover:scale-105"
+        loading="eager"
       />
     );
   }
@@ -81,7 +101,7 @@ const ImageCarousel = ({ images, alt, onClickView }) => {
         src={validImages[currentIndex]}
         alt={`${alt} - View ${currentIndex + 1}`}
         className="w-full h-full object-contain drop-shadow-md transition-transform duration-500 group-hover:scale-105"
-        loading="lazy"
+        loading="eager"
       />
 
       {/* Navigation Arrows */}
@@ -120,7 +140,7 @@ export default function ProductsPage() {
   const navigate = useNavigate();
   const location = useLocation();
 
-  // Shailendra Merger: Check if the app is running on a deployed server (not localhost)
+  // Check if the app is running on a deployed server (not localhost)
   const isDeployedServer =
     import.meta.env.PROD &&
     !["localhost", "127.0.0.1", "::1"].includes(window.location.hostname);
@@ -146,10 +166,10 @@ export default function ProductsPage() {
   });
   const [sort, setSort] = useState("");
 
-  // Shailendra Merger: Store product ratings in a dictionary to avoid re-fetching
+  // Store product ratings in a dictionary to avoid re-fetching
   const [productRatings, setProductRatings] = useState({});
 
-  // Sidebar state (Auto collapse on mobile)
+  // Sidebar state (auto-collapse on mobile)
   const [isFilterOpen, setIsFilterOpen] = useState(true);
 
   useEffect(() => {
@@ -161,7 +181,7 @@ export default function ProductsPage() {
 
   const debouncedFilters = useDebounce(filters, 500);
 
-  // Fetch Categories
+  // Fetch categories
   useEffect(() => {
     const fetchCats = async () => {
       try {
@@ -175,7 +195,7 @@ export default function ProductsPage() {
     fetchCats();
   }, []);
 
-  // Fetch Products
+  // Fetch products
   useEffect(() => {
     const loadProducts = async () => {
       setLoading(true);
@@ -192,7 +212,7 @@ export default function ProductsPage() {
     loadProducts();
   }, [debouncedFilters, sort]);
 
-  // Shailendra Merger: Fetch product ratings for products that don't have them yet
+  // Fetch product ratings for products that do not have them yet
   useEffect(() => {
     if (products.length === 0) return;
 
@@ -251,7 +271,7 @@ export default function ProductsPage() {
     };
   }, [products]);
 
-  // Handle Product Like Toggle
+  // Handle product like toggle
   const handleToggleLike = async (e, product, index) => {
     e.stopPropagation();
     try {
@@ -268,9 +288,9 @@ export default function ProductsPage() {
     }
   };
 
-  // Open Product Details as a route-based modal.
+  // Open product details as a route-based modal
   const handleProductClick = (product) => {
-    // Keep existing out-of-stock restriction.
+    // Keep existing out-of-stock restriction
     if (isDeployedServer && Number(product.quantity) === 0) {
       return;
     }
@@ -282,7 +302,7 @@ export default function ProductsPage() {
     });
   };
 
-  // Health Score Calculator
+  // Health score calculator
   const calculateHealthScore = (product) => {
     if (!product || (!product.protein && !product.fibre)) return 85;
     const score =
@@ -294,7 +314,7 @@ export default function ProductsPage() {
     return Math.min(100, Math.max(50, Math.round(score)));
   };
 
-  // Shailendra Merger: Get Product Rating (0-5 scale)
+  // Get product rating (0-5 scale)
   const getProductRating = (product) => {
     const rating = Number(
       productRatings[product?.pid]?.average ??
@@ -338,7 +358,7 @@ export default function ProductsPage() {
 
       {/* Main Layout - Full Width Spanning */}
       <div className="w-full px-4 sm:px-6 lg:px-8 flex flex-col lg:flex-row gap-8 items-start">
-        {/* RIGHT AREA: Sort Bar & Fluid Grid */}
+        {/* Right Area: Sort Bar & Fluid Grid */}
         <motion.div layout className="flex-1 min-w-0 flex flex-col gap-6">
           {/* Top Sort Bar - Spans full remaining width */}
           <div className="sticky top-24 z-40 w-full shadow-sm rounded-xl">
@@ -392,7 +412,7 @@ export default function ProductsPage() {
               <AnimatePresence>
                 {products.map((product, i) => {
                   const healthScore = calculateHealthScore(product);
-                  // Shailendra Merger: Use the cached product rating if available, otherwise fallback to product properties
+                  // Use cached product rating if available, otherwise fall back to product properties
                   const productRating = getProductRating(product);
                   const reviewCount = Number(
                     productRatings[product.pid]?.count ??
@@ -416,7 +436,7 @@ export default function ProductsPage() {
                       onClick={() => handleProductClick(product)}
                       className="vintage-card overflow-hidden flex flex-col group relative bg-white transition-all duration-300 hover:shadow-xl hover:-translate-y-1 rounded-2xl border border-eatpur-border cursor-pointer"
                     >
-                      {/* Shailendra Merger: Out of Stock Badge */}
+                      {/* Out of Stock Badge */}
                       {isOutOfStock && (
                         <div className="absolute inset-0 z-40 flex items-center justify-center bg-white/35 pointer-events-none">
                           <span className="rounded-full bg-rose-700 px-4 py-2 text-sm font-bold uppercase tracking-widest text-white shadow-lg">
@@ -458,8 +478,7 @@ export default function ProductsPage() {
                         </button>
                       </div>
 
-                      {/* Image Area with Slideshow */}
-                      {/* Shailendra Merger: Apply blur and grayscale effects for out-of-stock products */}
+                      {/* Image Area with Slideshow (apply blur and grayscale when out of stock) */}
                       <div
                         className={`h-64 relative bg-[#FAFCFA] p-6 flex justify-center items-center overflow-hidden border-b border-eatpur-gray-light/50 ${isOutOfStock ? "blur-[1px] grayscale-[30%]" : ""}`}
                       >
@@ -501,7 +520,7 @@ export default function ProductsPage() {
                           <span className="font-bold">{healthScore}/100</span>
                         </div>
 
-                        {/* Shailendra Merger: Product Rating */}
+                        {/* Product Rating */}
                         <div className="flex flex-col items-center justify-center gap-1 mb-4 min-h-12 text-center">
                           <span
                             className={`text-[10px] font-bold uppercase tracking-wider ${
