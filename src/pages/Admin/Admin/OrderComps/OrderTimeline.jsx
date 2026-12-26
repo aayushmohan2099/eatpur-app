@@ -422,7 +422,7 @@ export default function OrderTimeline({ isOpen, onClose, orderId, order }) {
                 {couponcode && (
                   <span className="mt-1 inline-flex items-center gap-1 rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 ring-1 ring-emerald-200">
                     <FaTag className="text-[9px]" />
-                    {couponcode}
+                    Coupon-Code: {couponcode}
                   </span>
                 )}
               </div>

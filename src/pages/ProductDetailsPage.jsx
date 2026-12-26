@@ -15,6 +15,7 @@ import CartButton from "../components/ui/CartButton";
 import { useCart } from "../context/CartContext";
 import PageMeta from "../components/PageMeta";
 import { trackAddToCart } from "../utils/metaPixel";
+import { fixMediaUrl } from "../utils/fixMediaUrl";
 
 export default function ProductDetailsPage() {
   const { id } = useParams();
@@ -291,6 +292,9 @@ export default function ProductDetailsPage() {
     const value = typeof raw === "string" ? raw : raw?.image || raw?.url || "";
     const trimmed = value.trim();
     if (!trimmed) return "";
+    if (["localhost", "127.0.0.1", "::1"].includes(window.location.hostname)) {
+      return fixMediaUrl(trimmed);
+    }
 
     return trimmed
       .replace(/^https?:\/\/66\.116\.207\.88(?::\d+)?/i, "https://eatpur.in")

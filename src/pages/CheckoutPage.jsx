@@ -872,7 +872,7 @@ export default function CheckoutPage() {
                   {/* Manual Input */}
                   {discountCoupons.length === 0 ? (
                     <div className="flex flex-col sm:flex-row gap-3">
-                      <input type="text" placeholder="Enter Promo Code (e.g. FLAT50)" value={couponInput} onChange={(e) => { setCouponInput(e.target.value.toUpperCase()); setCouponError(""); }} className="flex-1 bg-white border border-black/10 rounded-lg px-4 py-2.5 focus:outline-none focus:border-eatpur-green-dark uppercase" />
+                      <input type="text" placeholder="Enter Promo Code " value={couponInput} onChange={(e) => { setCouponInput(e.target.value.toUpperCase()); setCouponError(""); }} className="flex-1 bg-white border border-black/10 rounded-lg px-4 py-2.5 focus:outline-none focus:border-eatpur-green-dark uppercase" />
                       <button type="button" onClick={handleApplyCoupon} disabled={!couponInput.trim() || isApplyingCoupon} className="bg-eatpur-dark text-white px-6 py-2.5 rounded-lg hover:bg-black font-medium disabled:opacity-50">
                         {isApplyingCoupon ? "Applying..." : "Apply"}
                       </button>

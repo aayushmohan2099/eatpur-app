@@ -9,6 +9,7 @@ import EatpurTable from "../UniComps/Table";
 import Badge from "../UniComps/Badge";
 import MagicButton from "../UniComps/MagicButton";
 import ProductEditorModal from "./ProductEditorModal";
+import { fixMediaUrl } from "../../../../utils/fixMediaUrl";
 
 export default function ProdList() {
   const [products, setProducts] = useState([]);
@@ -146,7 +147,7 @@ export default function ProdList() {
       >
         {prod.cover_image ? (
           <img
-            src={prod.cover_image}
+            src={fixMediaUrl(prod.cover_image)}
             alt={prod.name}
             className="w-12 h-12 rounded object-cover shadow-sm border border-slate-200"
           />

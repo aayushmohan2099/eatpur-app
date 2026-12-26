@@ -20,6 +20,7 @@ import HBList from "./DashComps/HBList";
 import Announcements from "./Announcements";
 import PageMeta from "../../../components/PageMeta";
 import CreateWhatsappCampaign from "./CreateWhatsappCampaign";
+import GstR1Template from "./GstR1Template";
 //import adminDashboardBackground from "../../../assets/Admin Dashboard Background(1).png";
 
 // Apne shop.js ke exact relative path se replace karein
@@ -97,6 +98,11 @@ export default function AdminDashboard() {
       path: "/admin/dashboard/staff/",
       isExternalPage: false,
     },
+    {
+      name: "GST-R1-Report",
+      path: "/admin/dashboard/gstr1/",
+      isExternalPage: false,
+    }
   ];
 
   // Dynamic sub-navigation mapping
@@ -446,6 +452,9 @@ export default function AdminDashboard() {
           )}
           {activeTab === "Customers" && (
             <CustomerWorkspace activeSubTab={activeSubTab} />
+          )}
+          {activeTab === "GSTR-1 Report" && (
+            <GstR1Template />
           )}
           {activeTab === "Orders" &&
             activeSubTab === "Create Whatsapp Campaign" && (
