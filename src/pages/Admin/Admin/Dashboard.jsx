@@ -99,9 +99,9 @@ export default function AdminDashboard() {
       isExternalPage: false,
     },
     {
-      name: "GST-R1-Report",
+      name: "GSTR-1 Report",
       path: "/admin/dashboard/gstr1/",
-      isExternalPage: false,
+      isExternalPage: true,
     }
   ];
 
