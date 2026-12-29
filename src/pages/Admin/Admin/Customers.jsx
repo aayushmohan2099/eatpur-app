@@ -4,6 +4,7 @@ import { createPortal } from "react-dom";
 import {
   getAdminOrders,
   getCustomerAddressHistory,
+  getSmsTemplates,
   getWhatsappTemplates,
   sendWhatsappMessage,
   sendBulkSms,
@@ -17,6 +18,10 @@ import { fixMediaUrl } from "../../../utils/fixMediaUrl";
 import EatpurTable from "./UniComps/Table";
 import AlertToast from "./UniComps/AlertToast";
 import {
+  getSmsTemplateVariables,
+  renderSmsPreview,
+} from "./smsTemplateConfig";
+import {
   FaEye,
   FaTimes,
   FaBoxOpen,
@@ -29,12 +34,6 @@ import {
 } from "react-icons/fa";
 
 const MAX_BULK_SMS_RECIPIENTS = 500;
-
-const SMS_TEMPLATE = {
-  purpose: "EPN-PROMO-04",
-  body: "Exclusive for you {#alp#} ! Get {#num#}% extra OFF with code {#alp#}. Order: {#urg#}. T&C apply. - EatpurNaturlsLLP",
-  defaultVariables: ["Customer", "20", "EATPUR20", "https://eatpur.in"],
-};
 
 const normalizeWhatsappPhone = (phone = "") => {
   const digits = String(phone).replace(/\D/g, "");
@@ -58,16 +57,6 @@ const normalizeSmsPhone = (phone = "") => {
   }
   if (/^[1-9]\d{7,14}$/.test(digits)) return digits;
   return "";
-};
-
-const renderSmsPreview = (templateBody = "", variables = []) => {
-  if (!templateBody) return "";
-  let idx = 0;
-  return templateBody.replace(/\{#[a-zA-Z]+#\}/g, (match) => {
-    const val = variables[idx];
-    idx += 1;
-    return val !== undefined && String(val).trim() !== "" ? val : match;
-  });
 };
 
 const getCustomerPhoneRaw = (customer) => {
@@ -97,6 +86,7 @@ const getCustomerNameForPhone = (customer, phone) => {
     : null;
   const candidates = [
     customer?.customer_name,
+    customer?.user_name,
     customer?.username,
     customer?.name,
     matchingAddress?.consignee_name,
@@ -583,8 +573,11 @@ function CustomerList({
   const [isSmsModalOpen, setIsSmsModalOpen] = useState(false);
   const [smsSending, setSmsSending] = useState(false);
   const [smsError, setSmsError] = useState("");
-  const [smsResult, setSmsResult] = useState(null);
+  const [smsTemplates, setSmsTemplates] = useState([]);
+  const [smsTemplatesLoading, setSmsTemplatesLoading] = useState(false);
+  const [, setSmsResult] = useState(null);
   const [smsProgress, setSmsProgress] = useState({ current: 0, total: 0 });
+  const [selectedSmsTemplateId, setSelectedSmsTemplateId] = useState(null);
 
   // Clear selection when switching tabs
   useEffect(() => {
@@ -720,16 +713,55 @@ function CustomerList({
   );
 
   // Bulk SMS Handlers
-  const handleOpenSmsModal = () => {
+  const handleOpenSmsModal = async () => {
     if (!selectedSmsRecipients.length) return;
     setSmsError("");
     setSmsResult(null);
     setIsSmsModalOpen(true);
+    setSmsTemplatesLoading(true);
+
+    try {
+      const res = await getSmsTemplates();
+      const data = res?.data ?? res;
+      const templates = Array.isArray(data)
+        ? data
+        : Array.isArray(data?.results)
+          ? data.results
+          : Array.isArray(data?.templates)
+            ? data.templates
+            : null;
+      if (!templates) {
+        throw new Error("The SMS templates response was not a list.");
+      }
+      setSmsTemplates(templates);
+      const firstTemplate = templates[0];
+      setSelectedSmsTemplateId(
+        firstTemplate?.id ?? firstTemplate?.purpose ?? firstTemplate?.name ?? null,
+      );
+    } catch (err) {
+      setSmsTemplates([]);
+      setSelectedSmsTemplateId(null);
+      setSmsError(formatApiError(err, "Failed to load SMS templates"));
+    } finally {
+      setSmsTemplatesLoading(false);
+    }
   };
+
+  const getSmsTemplateId = (template) =>
+    template?.id ?? template?.purpose ?? template?.name;
+  const getSmsTemplateBody = (template) =>
+    template?.message_body ?? template?.body ?? "";
+  const selectedSmsTemplate = smsTemplates.find(
+    (template) => getSmsTemplateId(template) === selectedSmsTemplateId,
+  );
 
   const handleSendBulkSms = async () => {
     if (!selectedSmsRecipients.length) {
       setSmsError("No valid mobile numbers found in the selected customers.");
+      return;
+    }
+    if (!selectedSmsTemplate) {
+      setSmsError("Choose an SMS template before sending.");
       return;
     }
     if (selectedSmsRecipients.length > MAX_BULK_SMS_RECIPIENTS) {
@@ -748,7 +780,11 @@ function CustomerList({
     const failures = [];
 
     for (const [index, recipient] of selectedSmsRecipients.entries()) {
-      if (recipient.user_name.length > 100) {
+      const variables = getSmsTemplateVariables(
+        selectedSmsTemplate,
+        recipient.user_name,
+      );
+      if (variables[0]?.length > 100) {
         failures.push({
           name: recipient.user_name,
           mobile: recipient.mobile,
@@ -759,12 +795,9 @@ function CustomerList({
       }
 
       const payload = {
-        purpose: SMS_TEMPLATE.purpose,
+        purpose: selectedSmsTemplate.purpose || selectedSmsTemplate.name,
         mobile_numbers: [recipient.mobile],
-        variables: [
-          recipient.user_name || "Customer",
-          ...SMS_TEMPLATE.defaultVariables.slice(1),
-        ],
+        variables,
       };
 
       try {
@@ -996,7 +1029,7 @@ function CustomerList({
       : [
           { header: "Customer Name", accessor: "customerName" },
           { header: "Phone Number", accessor: "customerPhone" },
-          { header: "Order Count", accessor: "orderCount" },
+          { header: "Paid Order Count", accessor: "orderCount" },
           { header: "Unpaid Order Count", accessor: "orderunpaidcount" },
           { header: "Email", accessor: "customerEmail" },
           { header: "Action", accessor: "actionBtn" },
@@ -1074,10 +1107,10 @@ function CustomerList({
 
   // SMS Preview Helper
   const firstSmsRecipient = selectedSmsRecipients[0] || null;
-  const renderedSmsPreview = renderSmsPreview(SMS_TEMPLATE.body, [
-    firstSmsRecipient?.user_name || "Customer",
-    ...SMS_TEMPLATE.defaultVariables.slice(1),
-  ]);
+  const renderedSmsPreview = renderSmsPreview(
+    getSmsTemplateBody(selectedSmsTemplate),
+    getSmsTemplateVariables(selectedSmsTemplate, firstSmsRecipient?.user_name),
+  );
 
   return (
     <div className="space-y-4">
@@ -1110,7 +1143,12 @@ function CustomerList({
                 <button
                   type="button"
                   onClick={handleOpenSmsModal}
-                  disabled={!selectedSmsRecipients.length || smsSending || waSending}
+                  disabled={
+                    !selectedSmsRecipients.length ||
+                    smsSending ||
+                    smsTemplatesLoading ||
+                    waSending
+                  }
                   className="inline-flex items-center gap-2 rounded-md bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <FaSms aria-hidden="true" /> Send Bulk SMS
@@ -1204,6 +1242,59 @@ function CustomerList({
                   </div>
                 )}
 
+                <div className="space-y-2">
+                  <p className="text-xs font-semibold text-slate-700">
+                    Choose SMS template
+                  </p>
+                  {smsTemplatesLoading ? (
+                    <p className="py-4 text-center text-sm text-slate-500">
+                      Loading SMS templates...
+                    </p>
+                  ) : smsTemplates.length === 0 ? (
+                    <p className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-4 text-center text-sm text-slate-500">
+                      No SMS templates found.
+                    </p>
+                  ) : (
+                    <div className="grid gap-2 sm:grid-cols-2">
+                      {smsTemplates.map((template, index) => {
+                        const templateId = getSmsTemplateId(template);
+                        const isSelected = templateId === selectedSmsTemplateId;
+                        return (
+                          <button
+                            key={templateId ?? index}
+                            type="button"
+                            disabled={smsSending || smsTemplatesLoading}
+                            onClick={() => setSelectedSmsTemplateId(templateId)}
+                            className={`rounded-lg border p-3 text-left transition ${
+                              isSelected
+                                ? "border-blue-600 bg-blue-50 ring-1 ring-blue-600"
+                                : "border-slate-200 bg-white hover:border-slate-400"
+                            }`}
+                          >
+                            <span className="block text-sm font-semibold text-slate-900">
+                              {template.name}
+                            </span>
+                            <span className="mt-1 block text-xs text-slate-600">
+                              {getSmsTemplateBody(template)}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {renderedSmsPreview && (
+                  <div className="rounded-lg border border-blue-200 bg-blue-50/50 p-3">
+                    <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-blue-800">
+                      Message preview
+                    </p>
+                    <p className="whitespace-pre-line text-xs text-slate-800">
+                      {renderedSmsPreview}
+                    </p>
+                  </div>
+                )}
+
                 {smsSending && (
                   <div className="rounded-md bg-blue-50 px-3 py-2 text-xs font-medium text-blue-800">
                     Sending personalized SMS {smsProgress.current} / {smsProgress.total}...
@@ -1243,7 +1334,12 @@ function CustomerList({
                   <button
                     type="button"
                     onClick={handleSendBulkSms}
-                    disabled={smsSending || !selectedSmsRecipients.length}
+                    disabled={
+                      smsSending ||
+                      smsTemplatesLoading ||
+                      !selectedSmsRecipients.length ||
+                      !selectedSmsTemplate
+                    }
                     className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <FaSms />

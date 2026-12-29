@@ -214,3 +214,7 @@ export const sendBulkSms = (payload) => {
     body: JSON.stringify(payload),
   });
 }
+
+export const getSmsTemplates = () => {
+  return apiFetch("/sms-templates/promo/", { method: "GET" });
+}

@@ -191,3 +191,55 @@ export const createEkartAddress = (payload) => {
     body: JSON.stringify(payload),
   });
 };
+// ===========================================================================
+// 8. GSTR-1 REPORT & EXPORT (ADMIN)
+// ===========================================================================
+
+/**
+ * Fetches GSTR-1 paid orders data as JSON for rendering in the table.
+ * @param {string} startDate - Optional YYYY-MM-DD
+ * @param {string} endDate - Optional YYYY-MM-DD
+ */
+export const fetchGSTR1Data = (startDate = "", endDate = "") => {
+  const params = new URLSearchParams({ format: "json" });
+  if (startDate) params.append("start_date", startDate);
+  if (endDate) params.append("end_date", endDate);
+
+  return apiFetch(`/logistics/gstr1-export/?${params.toString()}`, {
+    method: "GET",
+  });
+};
+
+/**
+ * Downloads the GSTR-1 Excel (.xlsx) report using apiFetch.
+ * (Make sure client.js returns the Blob / raw Response when responseType is 'blob'.)
+ * @param {string} startDate - Optional YYYY-MM-DD
+ * @param {string} endDate - Optional YYYY-MM-DD
+ */
+export const downloadGSTR1Report = async (startDate = "", endDate = "") => {
+  const params = new URLSearchParams();
+  if (startDate) params.append("start_date", startDate);
+  if (endDate) params.append("end_date", endDate);
+
+  const query = params.toString() ? `?${params.toString()}` : "";
+
+  const blob = await apiFetch(`/logistics/gstr1-export/${query}`, {
+    method: "GET",
+    responseType: "blob",
+  });
+
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement("a");
+
+  link.href = url;
+  link.setAttribute(
+    "download",
+    `GSTR1_Report_${startDate || "ALL"}_to_${endDate || "TODAY"}.xlsx`
+  );
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+
+  return true;
+};

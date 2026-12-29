@@ -17,6 +17,7 @@ import {
 } from "../api/inventory";
 import ProductSortBar from "./ProductComponents/ProductSortBar";
 import PageMeta from "../components/PageMeta";
+import { fixMediaUrl } from "../utils/fixMediaUrl";
 
 // ===========================================================================
 // DEBOUNCE HOOK (Optimization)
@@ -37,6 +38,9 @@ const formatImageUrl = (url) => {
   if (!url || typeof url !== "string") return "";
   const trimmed = url.trim();
   if (!trimmed) return "";
+  if (["localhost", "127.0.0.1", "::1"].includes(window.location.hostname)) {
+    return fixMediaUrl(trimmed);
+  }
   if (trimmed.startsWith("http://")) {
     return trimmed.replace("http://", "https://");
   }
